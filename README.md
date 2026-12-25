@@ -23,6 +23,12 @@ O APK é assinado e funciona no Android 7 (API 24) ou mais novo. Instale o arqui
 - Fale com o guardião de cada reino (botão Falar ou tecla E).
 - Junte os 7 cristais e fale com os 7 guardiões para vencer. Os 21 fragmentos são bônus.
 
+## Desempenho
+
+As árvores e as pedras de cada reino são juntadas em uma só malha, o que reduz muito o
+trabalho da placa de vídeo. Se o aparelho ficar abaixo de 26 quadros por segundo, o jogo
+baixa a resolução e desliga as sombras sozinho.
+
 ## Como o APK é montado
 
 O jogo é um site feito com Three.js. O APK é um aplicativo Android mínimo com uma
