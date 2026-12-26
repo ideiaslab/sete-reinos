@@ -33,7 +33,7 @@ WebView, montado sem Gradle:
    porque o aplicativo abre o jogo direto de `file:///android_asset`.
 3. `scripts/build-apk-ci.sh` compila com aapt2, javac, d8, zipalign e apksigner.
 
-O GitHub Actions roda esses passos a cada envio para `main` e anexa o APK na versão v2.2.
+O GitHub Actions roda esses passos a cada envio para `main` e anexa o APK na versão v4.0 (arquivo `SeteReinos-v4.0.apk`).
 
 ## Estrutura
 
