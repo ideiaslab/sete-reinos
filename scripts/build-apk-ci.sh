@@ -14,7 +14,7 @@ if [ -z "$BT" ] || [ ! -f "$PLATFORM" ]; then
 fi
 
 OUT="$ROOT/build/android"
-APK="$ROOT/build/SeteReinos-v4.0.apk"
+APK="$ROOT/build/SeteReinos-v4.1.apk"
 
 cd "$ROOT"
 node scripts/assemble.mjs site android/assets/index.html
