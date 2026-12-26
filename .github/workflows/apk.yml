@@ -25,11 +25,13 @@ jobs:
       - name: Montar o APK
         run: bash scripts/build-apk-ci.sh
 
-      - name: Anexar o APK na versão v2.0
+      - name: Anexar o APK na versao v2.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0
-          name: Sete Reinos 2.0
+          tag_name: v2.1
+          name: Sete Reinos 2.1
+          body: |
+            Mapa 3x maior, estradinhas com cercas e lamparinas, sombras e luz revistas, minimapa que abre no toque.
           files: build/SeteReinos.apk
 
       - uses: actions/upload-artifact@v4
