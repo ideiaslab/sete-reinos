@@ -21,6 +21,8 @@ O APK é assinado e funciona no Android 7 (API 24) ou mais novo. Instale o arqui
 - Recolha madeira, pedra e fibra perto das árvores e das pedras.
 - Abra a **Mochila** e crie Botas de corredor, Cajado de pedra e Tocha.
 - Fale com o guardião de cada reino (botão Falar ou tecla E).
+- Perto dos moradores, escolha uma pergunta. A conversa tem resposta e tréplica.
+- O jogo sempre aparece na horizontal, no navegador e no APK.
 - Junte os 7 cristais e fale com os 7 guardiões para vencer. Os 21 fragmentos são bônus.
 
 ## Como o APK é montado
@@ -33,7 +35,7 @@ WebView, montado sem Gradle:
    porque o aplicativo abre o jogo direto de `file:///android_asset`.
 3. `scripts/build-apk-ci.sh` compila com aapt2, javac, d8, zipalign e apksigner.
 
-O GitHub Actions roda esses passos a cada envio para `main` e anexa o APK na versão v4.3 (arquivo `SeteReinos-v4.3.apk`).
+O GitHub Actions roda esses passos a cada envio para `main` e anexa o APK na versão v4.4 (arquivo `SeteReinos-v4.4.apk`).
 
 ## Estrutura
 

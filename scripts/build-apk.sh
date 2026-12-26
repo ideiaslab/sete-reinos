@@ -11,7 +11,7 @@ export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 
 OUT="$ROOT/build/android"
-APK_NAME="SeteReinos-v4.3.apk"
+APK_NAME="SeteReinos-v4.4.apk"
 
 cd "$ROOT"
 echo "1/6 build do site"
