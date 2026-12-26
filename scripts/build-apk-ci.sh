@@ -39,7 +39,13 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 cp -r android/assets "$OUT/assets"
 (cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets)
 
-"$BT/zipalign" -f -p 4 "$OUT/aligned.apk" "$OUT/aligned.apk"
+"$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+KS="$ROOT/build/freebuff-release.keystore"
+if [ ! -f "$KS" ]; then
+  keytool -genkeypair -keystore "$KS" -storepass setereinos -keypass setereinos \
+    -alias setereinos -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Sete Reinos, O=ideiaslab, C=BR" >/dev/null 2>&1
+fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:setereinos --key-pass pass:setereinos \
   --out "$APK" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$APK"
