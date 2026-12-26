@@ -25,14 +25,14 @@ jobs:
       - name: Montar o APK
         run: bash scripts/build-apk-ci.sh
 
-      - name: Anexar o APK na versão v4.4
+      - name: Anexar o APK na versão v4.5
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.4
-          name: Sete Reinos 4.4
-          files: build/SeteReinos-v4.4.apk
+          tag_name: v4.5
+          name: Sete Reinos 4.5
+          files: build/SeteReinos-v4.5.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SeteReinos-v4.4-apk
-          path: build/SeteReinos-v4.4.apk
+          name: SeteReinos-v4.5.apk
+          path: build/SeteReinos-v4.5.apk
