@@ -3389,6 +3389,35 @@ function buildLightPools() {
   scene.add(mesh);
 }
 
+/* Halo dos postes: um só objeto de pontos, barato e virado para a câmera */
+let lampGlowMat = null;
+function buildLampGlows() {
+  if (!lamps.length) return;
+  const pos = new Float32Array(lamps.length * 3);
+  lamps.forEach((l, i) => {
+    pos[i * 3] = l.x;
+    pos[i * 3 + 1] = l.y;
+    pos[i * 3 + 2] = l.z;
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  lampGlowMat = new THREE.PointsMaterial({
+    map: glowTexSoft,
+    color: 0xffc98a,
+    size: 5.6,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.5,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const pts = new THREE.Points(geo, lampGlowMat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 3;
+  scene.add(pts);
+}
+
 /* Portas: uma malha só para todas, com gonzo e abertura animada */
 function writeDoor(d) {
   const a = d.ry + d.open * 1.9;
@@ -3540,6 +3569,7 @@ buildGrass();
 initItemMeshes();
 buildObstacleGrid();
 buildLightPools();
+buildLampGlows();
 buildDoors();
 
 /* ---------- Jogador ---------- */
@@ -4033,6 +4063,8 @@ let nearGuardian = null;
 let nearNPC = null;
 let dialogNPC = null;
 let dialogDepth = 0;
+/* O toque que abre a caixa de diálogo não pode fechá-la no mesmo instante */
+let dialogOpenedAt = 0;
 
 function dialogMsg(kind, text) {
   const el = document.createElement('div');
@@ -4079,6 +4111,7 @@ function openDialog(g) {
   dialogMsg('npc', g.story);
   dialogCloseBtn.classList.remove('hidden');
   dialogCloseBtn.textContent = 'Continuar';
+  dialogOpenedAt = performance.now();
   dialogEl.classList.remove('hidden');
   if (!g.spoken) {
     g.spoken = true;
@@ -4107,7 +4140,7 @@ function closeDialog() {
 
 dialogCloseBtn.addEventListener('click', closeDialog);
 dialogEl.addEventListener('pointerdown', (e) => {
-  if (e.target === dialogEl) closeDialog();
+  if (e.target === dialogEl && performance.now() - dialogOpenedAt > 400) closeDialog();
 });
 
 function openNPCDialog(n) {
@@ -4138,11 +4171,11 @@ function openNPCDialog(n) {
     },
   ]);
   renderDialogChoices(branches);
+  dialogOpenedAt = performance.now();
   dialogEl.classList.remove('hidden');
 }
 
-talkBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
+talkBtn.addEventListener('click', (e) => {
   if (nearGuardian) openDialog(nearGuardian);
   else if (nearNPC) openNPCDialog(nearNPC);
   else if (nearDoor) toggleDoor(nearDoor);
@@ -4935,6 +4968,7 @@ function animate() {
 
   /* Luz real dos postes/casas: bake visual (sem point lights) */
   if (lightPoolMat) lightPoolMat.opacity = 0.22 + (1 - dayFactor) * 0.62;
+  if (lampGlowMat) lampGlowMat.opacity = 0.14 + (1 - dayFactor) * 0.66;
   updateDoors(dt);
 
   /* Nome do reino onde o jogador está */
@@ -4965,7 +4999,7 @@ function animate() {
     if (!perfReduced && fps < 46) {
       perfReduced = true;
       perfLevel = 1;
-            /* Nunca abaixo de 1: resolucao menor que a tela deixa o jogo embacado */
+      /* Nunca abaixo de 1: resolução menor que a tela deixa o jogo embaçado */
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1 : 1.2));
       /* Visibilidade mantida: não reduzir FAR_LOD/grassRange */
       lodTimer = 1;
