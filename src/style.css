@@ -17,6 +17,18 @@ body {
   touch-action: none;
 }
 
+/* Remove o retângulo azul de foco/toque dos botões */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+*:focus,
+*:focus-visible,
+*:active {
+  outline: none;
+  box-shadow: none;
+}
+
 #app {
   position: fixed;
   inset: 0;
@@ -666,6 +678,73 @@ canvas {
   margin-bottom: 16px;
 }
 
+.dialog-card {
+  width: min(92vw, 560px);
+  max-height: 88vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+#dialogLog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.dlg-msg {
+  padding: 9px 13px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.42;
+  max-width: 92%;
+}
+
+.dlg-msg.npc {
+  align-self: flex-start;
+  background: rgba(150, 175, 255, 0.14);
+  border: 1px solid rgba(160, 180, 255, 0.25);
+  color: #e8eeff;
+}
+
+.dlg-msg.player {
+  align-self: flex-end;
+  background: linear-gradient(180deg, #ffe28a, #f5b942);
+  color: #10152e;
+  font-weight: 600;
+}
+
+#dialogChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.choiceBtn {
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(160, 180, 255, 0.32);
+  background: rgba(80, 105, 175, 0.24);
+  color: #eef3ff;
+  cursor: pointer;
+  line-height: 1.35;
+}
+
+.choiceBtn:hover {
+  background: rgba(110, 140, 225, 0.4);
+  border-color: rgba(200, 215, 255, 0.6);
+}
+
+#dialogClose.hidden {
+  display: none;
+}
+
 #dialog {
   position: fixed;
   inset: 0;
@@ -931,5 +1010,82 @@ canvas {
   .touch .overlay .card {
     max-width: 92vw;
     padding: 18px 22px;
+  }
+}
+
+/* ---------- v4.6: HUD sem sobreposição ---------- */
+.touch #topbar {
+  display: block;
+}
+
+.touch .brand {
+  font-size: 15px;
+  line-height: 18px;
+}
+
+/* Contadores numa faixa própria, à esquerda, longe do minimapa */
+.touch .counters {
+  position: absolute;
+  left: calc(10px + env(safe-area-inset-left));
+  top: calc(28px + env(safe-area-inset-top));
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 58vw;
+}
+
+/* Faixa do reino à direita, longe dos contadores e do minimapa */
+.touch #biome {
+  left: auto;
+  right: calc(122px + env(safe-area-inset-right));
+  transform: none;
+  top: calc(6px + env(safe-area-inset-top));
+  max-width: 44vw;
+  text-align: right;
+}
+
+/* Lista dos reinos abaixo dos contadores, em faixa de chips */
+.touch #list {
+  top: calc(64px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  max-width: 52vw;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.touch #list li {
+  font-size: 10px;
+  padding: 2px 7px 2px 4px;
+}
+
+.touch #list li .dot {
+  width: 9px;
+  height: 9px;
+}
+
+/* Tela em pé (girada por CSS): bússola abaixo do minimapa */
+@media (orientation: portrait) {
+  .touch #compass {
+    top: calc(222px + env(safe-area-inset-top));
+  }
+}
+
+/* Força o jogo a ser exibido na horizontal mesmo em tela vertical */
+@media (orientation: portrait) {
+  html {
+    overflow: hidden;
+  }
+
+  body {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    overflow: hidden;
   }
 }

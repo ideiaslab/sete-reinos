@@ -376,7 +376,8 @@ scene.add(sunTarget);
 sun.target = sunTarget;
 sun.position.set(40, 34, 22);
 sun.castShadow = true;
-sun.shadow.mapSize.set(IS_TOUCH ? 256 : 512, IS_TOUCH ? 256 : 512);
+/* Sombra nítida perto sem mapa gigante: 1024 no computador, 256 no celular */
+sun.shadow.mapSize.set(IS_TOUCH ? 256 : 1024, IS_TOUCH ? 256 : 1024);
 sun.shadow.camera.left = -150;
 sun.shadow.camera.right = 150;
 sun.shadow.camera.top = 150;
@@ -1084,6 +1085,35 @@ const bucketMats = {
   }),
 };
 
+/* Luz "presa" nos cantos: a oclusão é pintada nos vértices uma vez, no
+   carregamento, e não custa nada em tempo real. */
+for (const key in bucketMats) bucketMats[key].vertexColors = true;
+
+function fillWhiteColor(geo) {
+  const n = geo.attributes.position.count;
+  const arr = new Float32Array(n * 3).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return geo;
+}
+
+/* Escurece a base de cada peça: a sombra de contato com o chão fica pintada */
+function bakeContactAO(g) {
+  g.computeBoundingBox();
+  const bb = g.boundingBox;
+  const y0 = bb.min.y;
+  const h = Math.max(0.4, bb.max.y - y0);
+  const pos = g.attributes.position;
+  const arr = pos.array;
+  const n = pos.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(1, (arr[i * 3 + 1] - y0) / h);
+    const k = 0.6 + 0.4 * Math.pow(t, 0.55);
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
 /* Marca de detalhe: peças pequenas só entram no modelo de perto */
 let PROP_DETAIL = 0;
 
@@ -1118,6 +1148,7 @@ function pushGeo(key, geo, x, y, z, s = 1, sy = s, ry = 0, rx = 0, rz = 0, lod =
     new THREE.Vector3(s, sy, s)
   );
   g.applyMatrix4(m);
+  bakeContactAO(g);
   const bk = bucketFor(key, x, z);
   bk.near.push(g);
   if (lod === 0) bk.far.push(g);
@@ -1133,6 +1164,7 @@ function pushGeoS(key, geo, x, y, z, sx = 1, sy = sx, sz = sx, ry = 0, rx = 0, r
     new THREE.Vector3(sx, sy, sz)
   );
   g.applyMatrix4(m);
+  bakeContactAO(g);
   const bk = bucketFor(key, x, z);
   bk.near.push(g);
   if (lod === 0) bk.far.push(g);
@@ -1245,6 +1277,7 @@ function buildGrass() {
   grassGeo = mergeGeometries(parts, false);
   parts.forEach((g) => g.dispose());
   if (!grassGeo) return;
+  fillWhiteColor(grassGeo);
   for (const [, c] of grassChunks) {
     const n = c.items.length / 5;
     const mesh = new THREE.InstancedMesh(grassGeo, bucketMats.tuft, n);
@@ -3418,6 +3451,46 @@ function buildLampGlows() {
   scene.add(pts);
 }
 
+/* Luz real dos lampiões: cada poste acende o chão, o personagem e as paredes.
+   A luz alcança LAMP_RANGE metros. Fora disso ela não chega em nada, então o
+   resultado na tela é o mesmo de manter uma luz acesa em todos os postes do
+   mapa, sem pagar por poste que está longe. */
+const LAMP_RANGE = 17;
+const LAMP_SLOTS = IS_TOUCH ? 8 : 14;
+const lampLights = [];
+function buildLampLights() {
+  if (!lamps.length) return;
+  for (let i = 0; i < LAMP_SLOTS; i++) {
+    const light = new THREE.PointLight(0xffb168, 0, LAMP_RANGE, 2);
+    light.castShadow = false;
+    scene.add(light);
+    lampLights.push(light);
+  }
+}
+function updateLampLights(nightAmount) {
+  if (!lampLights.length) return;
+  const cx = camera.position.x;
+  const cz = camera.position.z;
+  const near = [];
+  for (const l of lamps) {
+    const d = Math.hypot(l.x - cx, l.z - cz);
+    if (d < LAMP_RANGE + 8) near.push({ l, d });
+  }
+  near.sort((a, b) => a.d - b.d);
+  for (let i = 0; i < lampLights.length; i++) {
+    const light = lampLights[i];
+    const e = near[i];
+    if (!e || nightAmount < 0.02) {
+      light.intensity = 0;
+      continue;
+    }
+    light.position.set(e.l.x, e.l.y - 0.25, e.l.z);
+    /* some devagar perto do fim do alcance, para não piscar ao andar */
+    const fade = THREE.MathUtils.clamp((LAMP_RANGE + 8 - e.d) / 10, 0, 1);
+    light.intensity = (1.5 + nightAmount * 16) * fade;
+  }
+}
+
 /* Portas: uma malha só para todas, com gonzo e abertura animada */
 function writeDoor(d) {
   const a = d.ry + d.open * 1.9;
@@ -3431,7 +3504,7 @@ function writeDoor(d) {
 
 function buildDoors() {
   if (!doorSpots.length) return;
-  const geo = new THREE.BoxGeometry(0.76, 1.52, 0.09);
+  const geo = fillWhiteColor(new THREE.BoxGeometry(0.76, 1.52, 0.09));
   doorMesh = new THREE.InstancedMesh(geo, bucketMats.door, doorSpots.length);
   doorMesh.castShadow = true;
   doorMesh.receiveShadow = true;
@@ -3570,6 +3643,7 @@ initItemMeshes();
 buildObstacleGrid();
 buildLightPools();
 buildLampGlows();
+buildLampLights();
 buildDoors();
 
 /* ---------- Jogador ---------- */
@@ -4563,6 +4637,10 @@ window.__sete = {
     z: state.pos.z,
     shadows: renderer.shadowMap.enabled,
     lamps: lamps.length,
+    lampLights: lampLights.length,
+    lampNear: lampLights.length
+      ? { x: +lampLights[0].position.x.toFixed(1), z: +lampLights[0].position.z.toFixed(1), i: +lampLights[0].intensity.toFixed(2) }
+      : null,
     lightPools: lightingPools.length,
     doors: doorSpots.length,
     animals: animals.length,
@@ -4614,8 +4692,7 @@ window.__sete = {
 const biomeEl = document.getElementById('biome');
 const clockEl = document.getElementById('clock');
 let clockTimer = 0;
-/* Luz real dos postes/casas removida (bake): mantém apenas brilho visual no chão (lightPoolMat) */
-const lampLights = [];
+/* As luzes reais dos lampiões ficam em lampLights (criadas em buildLampLights) */
 
 function animate() {
   requestAnimationFrame(animate);
@@ -4790,9 +4867,10 @@ function animate() {
     : '';
   if (promptText !== lastPrompt) {
     lastPrompt = promptText;
-    promptEl.textContent = promptText ? `${promptText} — tecla E` : '';
+    promptEl.textContent = promptText ? `${promptText}${IS_TOUCH ? '' : ' — tecla E'}` : '';
     promptEl.classList.toggle('show', Boolean(promptText));
     talkBtn.classList.toggle('show', Boolean(promptText));
+    talkBtn.textContent = nearDoor ? (nearDoor.target > 0 ? 'Fechar' : 'Abrir') : 'Falar';
   }
 
   /* Bússola para o cristal mais perto */
@@ -4924,6 +5002,8 @@ function animate() {
   moonGlow.lookAt(camera.position);
   moonGlow.visible = moonDisc.visible;
   hemi.intensity = 0.34 + dayFactor * 0.66;
+  /* Exposição acompanha o sol: dia mais vivo, noite com a mesma luz de antes */
+  renderer.toneMappingExposure = 1.08 + dayFactor * 0.12;
   const topColor = skyMat.uniforms.top.value;
   const botColor = skyMat.uniforms.bottom.value;
   topColor.copy(nightTopColor).lerp(skyTopColor, dayFactor);
@@ -4969,6 +5049,7 @@ function animate() {
   /* Luz real dos postes/casas: bake visual (sem point lights) */
   if (lightPoolMat) lightPoolMat.opacity = 0.22 + (1 - dayFactor) * 0.62;
   if (lampGlowMat) lampGlowMat.opacity = 0.14 + (1 - dayFactor) * 0.66;
+  updateLampLights(nightAmount);
   updateDoors(dt);
 
   /* Nome do reino onde o jogador está */
