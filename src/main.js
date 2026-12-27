@@ -1943,7 +1943,6 @@ REGIONS.forEach((cfg, i) => {
     group,
     crystal,
     crystalMat,
-    glow,
     beam,
     ring,
     guardian,
@@ -4344,7 +4343,6 @@ function collect(k) {
   k.beam.visible = false;
   k.ring.visible = true;
   k.ringPulse = 0;
-  k.glow.intensity = 3;
   k.hudItem.classList.add('done');
   spawnBurst(k.x, k.z, k.color);
   playCollect(k.color);
@@ -4595,7 +4593,6 @@ function animate() {
     if (!k.collected) {
       k.crystal.rotation.y += dt * 1.5;
       k.crystal.position.y = 2.75 + Math.sin(t * 2 + k.index) * 0.18;
-      k.glow.visible = Math.hypot(state.pos.x - k.x, state.pos.z - k.z) < 420;
       if (state.active && Math.hypot(state.pos.x - k.x, state.pos.z - k.z) < 2.4 + (crafted.cajado ? 1 : 0))
         collect(k);
     } else {
