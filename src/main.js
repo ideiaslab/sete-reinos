@@ -4965,12 +4965,13 @@ function animate() {
     if (!perfReduced && fps < 46) {
       perfReduced = true;
       perfLevel = 1;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 0.9 : 1.2));
+            /* Nunca abaixo de 1: resolucao menor que a tela deixa o jogo embacado */
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1 : 1.2));
       /* Visibilidade mantida: não reduzir FAR_LOD/grassRange */
       lodTimer = 1;
     } else if (perfReduced && fps < 42 && perfLevel < 2) {
       perfLevel = 2;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 0.75 : 1));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
       shadowsLive = false;
       lodTimer = 1;
     }
