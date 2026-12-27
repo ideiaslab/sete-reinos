@@ -19,20 +19,29 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Baixar o jogo publicado
-        run: bash scripts/fetch-site.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Dependências
+        run: npm ci || npm install
+
+      - name: Montar o jogo (HTML único)
+        run: |
+          npx vite build --logLevel warn
+          node scripts/inline.mjs
 
       - name: Montar o APK
         run: bash scripts/build-apk-ci.sh
 
-      - name: Anexar o APK na versão v4.5
+      - name: Anexar o APK na versão v4.8.5
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.5
-          name: Sete Reinos 4.5
-          files: build/SeteReinos-v4.5.apk
+          tag_name: v4.8.5
+          name: Sete Reinos 4.8.5
+          files: build/SeteReinos-v4.8.5.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SeteReinos-v4.5.apk
-          path: build/SeteReinos-v4.5.apk
+          name: SeteReinos-v4.8.5.apk
+          path: build/SeteReinos-v4.8.5.apk

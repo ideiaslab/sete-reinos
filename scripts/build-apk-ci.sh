@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Monta o APK a partir do build já baixado em site/ (usado pelo GitHub Actions)
+# Monta o APK a partir do build local (usado pelo GitHub Actions)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,10 +14,10 @@ if [ -z "$BT" ] || [ ! -f "$PLATFORM" ]; then
 fi
 
 OUT="$ROOT/build/android"
-APK="$ROOT/build/SeteReinos-v4.5.apk"
+APK="$ROOT/build/SeteReinos-v4.8.5.apk"
 
 cd "$ROOT"
-node scripts/assemble.mjs site android/assets/index.html
+node scripts/inline.mjs
 
 rm -rf "$OUT"
 mkdir -p "$OUT" "$OUT/classes" "$OUT/dex" "$OUT/gen"
