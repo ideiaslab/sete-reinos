@@ -24,6 +24,7 @@
           <div id="counter"><span id="count">0</span> / 7 cristais</div>
           <div id="counter2"><span id="count2">0</span> / 21 fragmentos</div>
           <div id="counter3"><span id="count3">0</span> / 7 guardiões</div>
+          <div id="counterCoins"><span id="coinCount">0</span> moedas</div>
         </div>
       </div>
 
@@ -34,11 +35,13 @@
       <ul id="list"></ul>
       <div id="hudBtns">
         <button id="bagBtn" type="button">Mochila</button>
+        <button id="craftBtn" type="button">Artesanato</button>
+        <button id="mapModeBtn" type="button">Mapa: Reinos</button>
         <button id="viewBtn" type="button">1ª pessoa</button>
         <button id="photoBtn" type="button">Foto</button>
       </div>
       <div id="toasts"></div>
-      <div id="hint">WASD mover · Espaço saltar · E falar · I mochila · V visão</div>
+      <div id="hint">WASD mover · Espaço saltar · E falar/coletar · I mochila · C artesanato · V visão</div>
       <div id="prompt"></div>
       <div id="joystick"><div id="knob"></div></div>
       <button id="jump" type="button">Salto</button>
@@ -48,12 +51,11 @@
     <div id="intro" class="overlay">
       <div class="card">
         <h1>Sete Reinos</h1>
-        <p>Você é o viajante e a vista é a sua: o jogo começa em primeira pessoa. O continente é grande, com montanhas, planaltos e vales.</p>
-        <p>Estradinhas de terra ligam os reinos. Nelas há cercas caídas, pedras e lamparinas acesas. Recolha madeira, pedra e fibra, abra a Mochila e crie botas, cajado e tocha.</p>
-        <p>Guilherme é o Reino das Montanhas. Lincoln é o Reino das Nuvens Divinas. Tadeu é o Reino da Imensidão. Taracha é o Reino do Oásis Rúnico. Isaac é o Reino da Filosofia e da História. Silas é o Reino da Tecnologia e Riqueza. Matheus é o Reino do Centro Urbano.</p>
-        <p>Cada reino tem três vilarejos: grande, médio e pequeno. As casas são iluminadas por dentro e têm mobília. Galinhas, vacas e ovelhas andam pelo mundo e olham para você quando passa.</p>
-        <p>O sol nasce a leste e se põe a oeste; a lua faz o caminho contrário. O Mar Aberto é dividido em três partes iguais: Silas, Isaac e Guilherme.</p>
-        <p class="small">No celular: direcional para andar, Salto para pular, Falar perto dos guardiões, arraste a tela para olhar, toque no minimapa para ampliar e toque em Mochila para criar itens.</p>
+        <p>Você é o viajante e a vista é a sua: o jogo começa em primeira pessoa. Cada reino tem vilas com ruas, uma capital com castelo e cavaleiros, e uma loja.</p>
+        <p>Recolha madeira, pedra e fibra. Corte árvores, compre e ganhe moedas, e abra o Artesanato para criar machado, picareta, botas, cajado e tocha.</p>
+        <p>Uma selva de árvores altas fica no sul de Taracha. Animais selvagens andam pelo continente, não só nas vilas. O mapa alterna entre reinos e biomas.</p>
+        <p>Junte o cristal de cada reino e fale com o guardião: Guilherme, Lincoln, Taracha, Tadeu, Matheus, Isaac e Silas.</p>
+        <p class="small">No celular: direcional para andar, Salto para pular, Falar perto de pessoas e árvores, arraste a tela para olhar. Toque no minimapa para ampliar e no botão do mapa para ver os biomas.</p>
         <button id="startBtn">Começar a jornada</button>
       </div>
     </div>
@@ -64,11 +66,27 @@
         <div id="invGrid"></div>
         <h3>Missões</h3>
         <div id="questList"></div>
+        <button id="bagClose" type="button">Fechar</button>
+      </div>
+    </div>
+
+    <div id="craftPanel" class="hidden">
+      <div class="card bag-card">
+        <h2>Artesanato</h2>
+        <h3>Itens</h3>
+        <div id="recipeList"></div>
         <h3>Construção</h3>
         <div id="buildList"></div>
-        <h3>Artesanato</h3>
-        <div id="recipeList"></div>
-        <button id="bagClose" type="button">Fechar</button>
+        <button id="craftClose" type="button">Fechar</button>
+      </div>
+    </div>
+
+    <div id="shopPanel" class="hidden">
+      <div class="card bag-card">
+        <h2 id="shopTitle">Loja</h2>
+        <p id="shopCoins" class="small">0 moedas</p>
+        <div id="shopList"></div>
+        <button id="shopClose" type="button">Fechar</button>
       </div>
     </div>
 
@@ -77,6 +95,7 @@
         <h2 id="dialogName"></h2>
         <div id="dialogLog"></div>
         <div id="dialogChoices"></div>
+        <button id="shopBtn" type="button" class="hidden">Abrir loja</button>
         <button id="dialogClose" type="button">Continuar</button>
       </div>
     </div>

@@ -27,13 +27,19 @@ public class InstallReceiver extends BroadcastReceiver {
       }
       if (confirm != null) {
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(confirm);
+        try {
+          context.startActivity(confirm);
+        } catch (Throwable t) {
+          Log.w(TAG, "não consegui abrir a confirmação", t);
+          Toast.makeText(context, "Confirme a instalação no Android", Toast.LENGTH_LONG).show();
+        }
       }
       return;
     }
 
     if (status == PackageInstaller.STATUS_SUCCESS) {
       Log.i(TAG, "reinstalação concluída");
+      Toast.makeText(context, "Game Booster ativado", Toast.LENGTH_LONG).show();
       try {
         Intent open = new Intent(context, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -46,6 +52,10 @@ public class InstallReceiver extends BroadcastReceiver {
 
     String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
     Log.w(TAG, "instalação falhou: " + status + " " + msg);
-    Toast.makeText(context, "Instalação cancelada", Toast.LENGTH_LONG).show();
+    String text =
+        status == PackageInstaller.STATUS_FAILURE_ABORTED
+            ? "Instalação cancelada. Toque em Reinstalar e confirme no Android."
+            : "Não consegui reinstalar. Instale o APK de novo pelo gerenciador de arquivos.";
+    Toast.makeText(context, text, Toast.LENGTH_LONG).show();
   }
 }

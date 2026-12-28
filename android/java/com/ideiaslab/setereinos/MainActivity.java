@@ -3,14 +3,16 @@ package com.ideiaslab.setereinos;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
-import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
@@ -117,7 +119,8 @@ public class MainActivity extends Activity {
             "O Samsung não reconhece o jogo quando o APK é instalado por fora da loja."
                 + " Uma reinstalação rápida corrige isso: o jogo passa a instalar a si mesmo"
                 + " e grava a categoria de jogo no sistema."
-                + "\n\nToque em Reinstalar e confirme a instalação do Android. O jogo abre de novo no fim.")
+                + "\n\nToque em Reinstalar. O Android vai pedir uma confirmação"
+                + " (e, na primeira vez, a permissão para instalar apps).")
         .setPositiveButton("Reinstalar", new DialogInterface.OnClickListener() {
           @Override
           public void onClick(DialogInterface d, int which) {
@@ -136,44 +139,112 @@ public class MainActivity extends Activity {
         .show();
   }
 
+  // Android 8+ exige que o app tenha permissão para instalar apps desconhecidos.
+  // Sem essa permissão a sessão fica aberta e nada aparece. Aqui a permissão
+  // é pedida antes, com o caminho certo nas configurações.
+  private boolean hasInstallPermission() {
+    if (Build.VERSION.SDK_INT < 26) return true;
+    return getPackageManager().canRequestPackageInstalls();
+  }
+
+  private void askInstallPermission() {
+    new AlertDialog.Builder(this)
+        .setTitle("Permitir a instalação")
+        .setMessage(
+            "O Android precisa da permissão \"Instalar apps desconhecidos\" para este jogo."
+                + " Na tela que vai abrir, ligue a chave e volte ao jogo.")
+        .setPositiveButton("Abrir ajustes", new DialogInterface.OnClickListener() {
+          @Override
+          public void onClick(DialogInterface d, int which) {
+            try {
+              Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+              i.setData(Uri.parse("package:" + getPackageName()));
+              startActivity(i);
+            } catch (Throwable t) {
+              startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
+            }
+          }
+        })
+        .setNegativeButton("Cancelar", null)
+        .show();
+  }
+
   private void startSelfReinstall() {
-    try {
-      File apk = new File(getCacheDir(), "game-booster.apk");
-      copyFile(new File(getApplicationInfo().sourceDir), apk);
-
-      PackageInstaller installer = getPackageManager().getPackageInstaller();
-      PackageInstaller.SessionParams params =
-          new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-      params.setAppPackageName(getPackageName());
-      if (Build.VERSION.SDK_INT >= 24) params.setSize(apk.length());
-
-      int id = installer.createSession(params);
-      PackageInstaller.Session session = installer.openSession(id);
-      OutputStream out = session.openWrite("base.apk", 0, apk.length());
-      InputStream in = new FileInputStream(apk);
-      byte[] buf = new byte[65536];
-      int n;
-      while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-      in.close();
-      session.fsync(out);
-      out.close();
-
-      Intent result = new Intent(this, InstallReceiver.class);
-      result.setAction(InstallReceiver.ACTION_INSTALL_RESULT);
-      PendingIntent pending =
-          PendingIntent.getBroadcast(
-              this, id, result, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-      session.commit(pending.getIntentSender());
-      session.close();
-      Toast.makeText(this, "Confirme a instalação do Android", Toast.LENGTH_LONG).show();
-    } catch (Throwable t) {
-      Log.e(TAG, "falha ao reinstalar", t);
-      Toast.makeText(
-              this,
-              "Não consegui reinstalar. Instale o APK de novo pelo gerenciador de arquivos.",
-              Toast.LENGTH_LONG)
-          .show();
+    if (!hasInstallPermission()) {
+      askInstallPermission();
+      return;
     }
+
+    final ProgressDialog progress =
+        ProgressDialog.show(this, "Preparando", "Copiando o jogo para reinstalar…", true, false);
+
+    // A cópia e a sessão rodam fora da tela principal: o jogo não congela
+    // e o usuário vê o progresso em vez de uma tela parada.
+    new Thread(
+            new Runnable() {
+              @Override
+              public void run() {
+                Throwable error = null;
+                try {
+                  installSelf();
+                } catch (Throwable t) {
+                  error = t;
+                  Log.e(TAG, "falha ao reinstalar", t);
+                }
+                final Throwable finalError = error;
+                runOnUiThread(
+                    new Runnable() {
+                      @Override
+                      public void run() {
+                        progress.dismiss();
+                        if (finalError == null) {
+                          Toast.makeText(
+                                  MainActivity.this,
+                                  "Confirme a instalação na tela do Android",
+                                  Toast.LENGTH_LONG)
+                              .show();
+                        } else {
+                          Toast.makeText(
+                                  MainActivity.this,
+                                  "Não consegui reinstalar. Instale o APK de novo pelo gerenciador de arquivos.",
+                                  Toast.LENGTH_LONG)
+                              .show();
+                        }
+                      }
+                    });
+              }
+            })
+        .start();
+  }
+
+  private void installSelf() throws Exception {
+    File apk = new File(getCacheDir(), "game-booster.apk");
+    copyFile(new File(getApplicationInfo().sourceDir), apk);
+
+    PackageInstaller installer = getPackageManager().getPackageInstaller();
+    PackageInstaller.SessionParams params =
+        new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+    if (Build.VERSION.SDK_INT >= 24) params.setSize(apk.length());
+
+    int id = installer.createSession(params);
+    PackageInstaller.Session session = installer.openSession(id);
+    OutputStream out = session.openWrite("base.apk", 0, apk.length());
+    InputStream in = new FileInputStream(apk);
+    byte[] buf = new byte[65536];
+    int n;
+    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    in.close();
+    session.fsync(out);
+    out.close();
+
+    Intent result = new Intent(this, InstallReceiver.class);
+    result.setAction(InstallReceiver.ACTION_INSTALL_RESULT);
+    PendingIntent pending =
+        PendingIntent.getBroadcast(
+            this, id, result, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    session.commit(pending.getIntentSender());
+    session.close();
+    apk.delete();
   }
 
   private static void copyFile(File from, File to) throws Exception {

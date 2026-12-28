@@ -1089,3 +1089,204 @@ canvas {
     overflow: hidden;
   }
 }
+
+/* ---------- v5.0: HUD menor, moedas, artesanato e loja ---------- */
+#counterCoins {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(12, 18, 42, 0.65);
+  border: 1px solid rgba(255, 214, 120, 0.4);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  color: #ffe28a;
+}
+
+#counterCoins span {
+  color: #fff6cf;
+}
+
+#craftPanel,
+#shopPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(4, 7, 18, 0.6);
+}
+
+#craftPanel.hidden,
+#shopPanel.hidden {
+  display: none;
+}
+
+#bagClose,
+#craftClose,
+#shopClose {
+  margin-top: 6px;
+}
+
+#shopBtn {
+  margin: 0 10px 10px 0;
+  font-size: 13px;
+  padding: 9px 18px;
+}
+
+#shopBtn.hidden {
+  display: none;
+}
+
+#shopTitle {
+  color: #ffe9b0;
+}
+
+#shopCoins {
+  margin-bottom: 10px !important;
+}
+
+/* Menu do topo menor: sobra mais tela para o jogo */
+#topbar {
+  padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px
+    calc(12px + env(safe-area-inset-left));
+}
+
+.brand {
+  font-size: 16px;
+}
+
+#counter,
+#counter2,
+#counter3,
+#counterCoins,
+#clock {
+  font-size: 11px;
+  padding: 3px 9px;
+}
+
+#minimap {
+  width: 96px;
+  height: 96px;
+  top: calc(104px + env(safe-area-inset-top));
+}
+
+#compass {
+  top: calc(208px + env(safe-area-inset-top));
+  font-size: 11px;
+  padding: 4px 9px;
+}
+
+#biome {
+  font-size: 11px;
+  padding: 4px 11px;
+}
+
+#hudBtns {
+  top: calc(246px + env(safe-area-inset-top));
+  gap: 5px;
+}
+
+#hudBtns button {
+  font-size: 11px;
+  padding: 6px 11px;
+}
+
+#list {
+  top: calc(74px + env(safe-area-inset-top));
+}
+
+#list li {
+  font-size: 11px;
+  padding: 3px 9px 3px 5px;
+}
+
+.touch #minimap {
+  width: 88px;
+  height: 88px;
+}
+
+.touch #compass {
+  top: calc(198px + env(safe-area-inset-top));
+}
+
+.touch #hudBtns {
+  top: calc(232px + env(safe-area-inset-top));
+}
+
+.touch #hudBtns button {
+  min-height: 38px;
+  padding: 7px 13px;
+  font-size: 12px;
+}
+
+.touch .counters {
+  top: calc(24px + env(safe-area-inset-top));
+}
+
+.touch #counterCoins {
+  font-size: 10px;
+  padding: 3px 8px;
+}
+
+@media (orientation: landscape) and (pointer: coarse) {
+  #topbar {
+    padding: calc(4px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 4px
+      calc(8px + env(safe-area-inset-left));
+  }
+
+  .brand {
+    font-size: 13px;
+  }
+
+  #counter,
+  #counter2,
+  #counter3,
+  #counterCoins,
+  #clock {
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+
+  .touch #minimap {
+    width: 76px;
+    height: 76px;
+    top: calc(6px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+  }
+
+  .touch #compass {
+    top: calc(86px + env(safe-area-inset-top));
+    font-size: 9px;
+    padding: 3px 7px;
+  }
+
+  .touch #biome {
+    top: calc(4px + env(safe-area-inset-top));
+    font-size: 9px;
+    padding: 2px 8px;
+  }
+
+  .touch #hudBtns {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .touch #hudBtns button {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 11px;
+  }
+
+  .touch #list {
+    top: calc(28px + env(safe-area-inset-top));
+    max-width: 44vw;
+  }
+
+  .touch #list li {
+    font-size: 9px;
+  }
+}
+

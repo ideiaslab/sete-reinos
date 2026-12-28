@@ -20,7 +20,7 @@ const BASE_CONTINENT = [
   [-28, -7], [-23, -11.5], [-14, -14], [-4, -15], [5, -14.6], [13, -13],
   [20, -10.5], [26, -6.5], [29, -1], [28.5, 5], [26, 10], [20, 13],
   [11, 14.8], [2, 15.5], [-7, 15], [-15, 13.5], [-21, 11], [-25, 7],
-  [-28, 2], [-29, -3],
+  [-28, 7.5], [-31, 6.5], [-31.5, 4.5], [-30, 3], [-28, 2], [-29, -3],
 ];
 
 const BASE_REGIONS = [
@@ -109,7 +109,8 @@ const BASE_REGIONS = [
     story: 'Silas nasce com o sol. Torres de metal e riqueza brilham na costa leste.',
     poly: [
       [-28.5, -1.5], [-22, -4.6], [-19, -4.4], [-17.5, -2], [-17, 2],
-      [-19, 7], [-22, 10], [-25, 7], [-28, 2],
+      [-19, 7], [-22, 10], [-25, 7], [-28, 7.5], [-31, 6.5],
+      [-31.5, 4.5], [-30, 3], [-28, 2],
     ],
   },
 ];
@@ -1163,12 +1164,27 @@ ocean.position.x = -13000;
 scene.add(ocean);
 
 /* O Mar Aberto é dividido em três partes iguais: Silas, Isaac e Guilherme */
+/* Noroeste de Isaac, nordeste de Silas e centro-sul de Guilherme:
+   o Mar Aberto fica dividido em três partes iguais. */
 const SEA_ZONES = [
-  { name: 'Silas', color: 0x22d3ee, start: Math.PI * 0.83, label: 'Mar de Silas' },
-  { name: 'Isaac', color: 0xfde68a, start: Math.PI * 1.5, label: 'Mar de Isaac' },
-  { name: 'Guilherme', color: 0x8fb3ff, start: Math.PI * 0.17, label: 'Mar de Guilherme' },
+  { name: 'Isaac', color: 0xfde68a, start: Math.PI * (1 / 6), label: 'Mar de Isaac' },
+  { name: 'Silas', color: 0x22d3ee, start: Math.PI * (5 / 6), label: 'Mar de Silas' },
+  { name: 'Guilherme', color: 0x8fb3ff, start: Math.PI * 1.5, label: 'Mar de Guilherme' },
 ];
 const SEA_ARC = (Math.PI * 2) / 3;
+
+/* Biomas do continente: cada reino tem um clima, e a selva é uma área própria */
+const REGION_BIOMES = {
+  Guilherme: { name: 'Montanha nevada', color: '#7f93b8' },
+  Lincoln: { name: 'Planalto dourado', color: '#c79a5b' },
+  Taracha: { name: 'Oásis e selva', color: '#3f8a5a' },
+  Tadeu: { name: 'Planície de capim', color: '#a89a63' },
+  Matheus: { name: 'Cidade e campos', color: '#6f6390' },
+  Isaac: { name: 'Ruínas e cerrado', color: '#b3a482' },
+  Silas: { name: 'Costa tecnológica', color: '#3b8f97' },
+};
+const JUNGLE = { x: C_TAR[0] + 30, z: C_TAR[1] + 160, r: 135 };
+const jungleAt = (x, z) => Math.hypot(x - JUNGLE.x, z - JUNGLE.z) < JUNGLE.r;
 const seaZoneMats = [];
 for (const zone of SEA_ZONES) {
   const geo = new THREE.RingGeometry(1650, 2050, 16, 1, zone.start, SEA_ARC);
@@ -1470,6 +1486,8 @@ function makeTree(x, z, s0, rnd, leafKey) {
     pushGeo(leafKey, new THREE.DodecahedronGeometry(0.9 * s, 0), x + 0.5 * s, y + 1.3 * s, z - 0.4 * s, 1, 0.4, ry + 1.4, 0, 0, D);
   }
   obstacles.push({ x, z, r: Math.max(0.9, 0.95 * s) });
+  /* Árvore que se pode cortar: cada uma guarda o seu tempo de descanso */
+  treeNodes.push({ x, z, r: Math.max(0.9, 0.95 * s), cooldown: 0 });
 }
 
 /* Arbusto */
@@ -1914,6 +1932,9 @@ const kingdoms = [];
 const guardians = [];
 const fragments = [];
 const obstacles = [];
+const treeNodes = [];
+const knights = [];
+const villageStreetList = [];
 const lamps = [];
 const lightingPools = [];
 /* Portas das casas: malha própria para poderem abrir */
@@ -2140,6 +2161,23 @@ REGIONS.forEach((cfg, i) => {
   placeMany(3375, 2.0, 'tree', (x, z) =>
     makeTree(x, z, 0.8 + rnd() * 0.7, rnd, rnd() < 0.5 ? `leafA_${i}` : `leafB_${i}`)
   );
+
+  /* Selva de verdade: árvores altas e copas fechadas no sul de Taracha */
+  if (cfg.name === 'Taracha') {
+    let jungleTrees = 0;
+    let jungleTries = 0;
+    while (jungleTrees < 650 && jungleTries < 20000) {
+      jungleTries++;
+      const ang = rnd() * TAU;
+      const rr = Math.sqrt(rnd()) * JUNGLE.r;
+      const x = JUNGLE.x + Math.cos(ang) * rr;
+      const z = JUNGLE.z + Math.sin(ang) * rr;
+      if (!pointInPoly(x, z, cfg.poly)) continue;
+      if (distToEdges(x, z, cfg.poly) < 3) continue;
+      makeTree(x, z, 1.8 + rnd() * 0.9, rnd, rnd() < 0.5 ? `leafA_${i}` : `leafB_${i}`);
+      jungleTrees++;
+    }
+  }
   placeMany(900, 1.75, 'rock', (x, z) => makeRockPile(x, z, 0.75 + rnd() * 0.75, rnd));
   placeMany(450, 2.0, 'sign', (x, z) => makeSignature(cfg.shape, x, z, 0.8 + rnd() * 0.45, rnd));
   placeMany(900, 1.75, 'bush', (x, z) => makeBush(x, z, 0.7 + rnd() * 0.5, rnd));
@@ -3012,6 +3050,7 @@ function makeNPC(x, z, data, rnd, vx, vz, regionPoly) {
     targetZ: z,
     talked: false,
     talking: false,
+    merchant: Boolean(data.merchant),
   };
   npcs.push(npc);
   return npc;
@@ -3202,12 +3241,78 @@ const animalGeo = {};
     chead.push(tintGeo(new THREE.SphereGeometry(0.022, 6, 5).translate(0.04, 0.035, sz * 0.07), 0x171310));
   }
   animalGeo.chicken.head = mergeTinted(chead);
+
+  /* Veado: pernas longas, pescoço alto e galhada */
+  const dbody = [];
+  dbody.push(tintGeo(new THREE.SphereGeometry(0.42, 12, 9).scale(1.35, 1.0, 0.9).translate(0, 1.12, 0), 0x8a5a35));
+  dbody.push(tintGeo(new THREE.SphereGeometry(0.18, 8, 6).scale(1.3, 1.0, 1.0).translate(-0.62, 1.2, 0), 0xe4d2b4));
+  for (const sx of [-0.38, 0.38]) {
+    for (const sz of [-0.2, 0.2]) {
+      dbody.push(tintGeo(new THREE.CylinderGeometry(0.045, 0.035, 1.0, 5).translate(sx, 0.55, sz), 0x7a4e2e));
+      dbody.push(tintGeo(new THREE.BoxGeometry(0.1, 0.06, 0.13).translate(sx, 0.03, sz + 0.03), 0x3b2a1e));
+    }
+  }
+  dbody.push(tintGeo(new THREE.ConeGeometry(0.07, 0.24, 5).translate(-0.75, 1.2, 0), 0xe4d2b4));
+  animalGeo.deer = { body: mergeTinted(dbody) };
+  const dhead = [];
+  dhead.push(tintGeo(new THREE.CylinderGeometry(0.09, 0.12, 0.55, 6).translate(-0.16, -0.16, 0), 0x8a5a35));
+  dhead.push(tintGeo(new THREE.SphereGeometry(0.15, 10, 8).scale(1.4, 0.9, 0.85).translate(0.1, 0.08, 0), 0x8a5a35));
+  dhead.push(tintGeo(new THREE.SphereGeometry(0.07, 7, 6).translate(0.26, 0.02, 0), 0x4a2f1e));
+  for (const sz of [-1, 1]) {
+    dhead.push(tintGeo(new THREE.ConeGeometry(0.05, 0.26, 5).rotateX(sz * 0.5).translate(-0.02, 0.24, sz * 0.1), 0x5c3b23));
+    dhead.push(tintGeo(new THREE.ConeGeometry(0.03, 0.22, 4).rotateX(sz * 0.8).translate(-0.02, 0.4, sz * 0.16), 0x5c3b23));
+    dhead.push(tintGeo(new THREE.SphereGeometry(0.03, 6, 5).translate(0.2, 0.12, sz * 0.07), 0x171310));
+  }
+  animalGeo.deer.head = mergeTinted(dhead);
+
+  /* Javali: corpo escuro, focinho e presas */
+  const bbody = [];
+  bbody.push(tintGeo(new THREE.SphereGeometry(0.46, 12, 9).scale(1.3, 0.95, 0.95).translate(0, 0.72, 0), 0x4a3b32));
+  bbody.push(tintGeo(new THREE.SphereGeometry(0.26, 10, 8).scale(1.1, 0.9, 0.95).translate(0.56, 0.86, 0), 0x3a2e27));
+  for (const sx of [-0.34, 0.34]) {
+    for (const sz of [-0.1, 0.1]) {
+      bbody.push(tintGeo(new THREE.CylinderGeometry(0.07, 0.06, 0.42, 5).translate(sx, 0.22, sz), 0x332821));
+    }
+  }
+  bbody.push(tintGeo(new THREE.ConeGeometry(0.05, 0.2, 4).translate(-0.66, 0.9, 0), 0x332821));
+  animalGeo.boar = { body: mergeTinted(bbody) };
+  const bhead = [];
+  bhead.push(tintGeo(new THREE.SphereGeometry(0.22, 10, 8).scale(1.1, 0.95, 0.9), 0x4a3b32));
+  bhead.push(tintGeo(new THREE.CylinderGeometry(0.1, 0.12, 0.18, 8).rotateZ(Math.PI / 2).translate(0.24, -0.03, 0), 0x2e2420));
+  for (const sz of [-1, 1]) {
+    bhead.push(tintGeo(new THREE.ConeGeometry(0.03, 0.14, 4).rotateZ(-0.5).translate(0.24, 0.02, sz * 0.08), 0xe8e0cc));
+    bhead.push(tintGeo(new THREE.ConeGeometry(0.06, 0.12, 5).translate(-0.04, 0.2, sz * 0.12), 0x332821));
+    bhead.push(tintGeo(new THREE.SphereGeometry(0.025, 6, 5).translate(0.13, 0.07, sz * 0.1), 0x100d0b));
+  }
+  animalGeo.boar.head = mergeTinted(bhead);
+
+  /* Coelho: pequeno, orelhas compridas */
+  const rbody = [];
+  rbody.push(tintGeo(new THREE.SphereGeometry(0.2, 10, 8).scale(1.25, 1.0, 0.95).translate(0, 0.24, 0), 0xb9a389));
+  rbody.push(tintGeo(new THREE.SphereGeometry(0.08, 7, 6).translate(-0.24, 0.26, 0), 0xf0e8db));
+  for (const sx of [-0.1, 0.1]) {
+    for (const sz of [-0.07, 0.07]) {
+      rbody.push(tintGeo(new THREE.CylinderGeometry(0.028, 0.025, 0.12, 5).translate(sx, 0.07, sz), 0xa08a72));
+    }
+  }
+  animalGeo.rabbit = { body: mergeTinted(rbody) };
+  const rhead = [];
+  rhead.push(tintGeo(new THREE.SphereGeometry(0.11, 10, 8).scale(1.05, 0.95, 0.95), 0xb9a389));
+  for (const sz of [-1, 1]) {
+    rhead.push(tintGeo(new THREE.CapsuleGeometry(0.035, 0.18, 3, 6).rotateX(sz * 0.2).translate(-0.01, 0.19, sz * 0.045), 0xc7b49a));
+    rhead.push(tintGeo(new THREE.SphereGeometry(0.018, 5, 4).translate(0.07, 0.04, sz * 0.05), 0x171310));
+  }
+  rhead.push(tintGeo(new THREE.SphereGeometry(0.025, 5, 4).translate(0.11, -0.01, 0), 0xd98f8f));
+  animalGeo.rabbit.head = mergeTinted(rhead);
 }
 
 const ANIMAL_INFO = {
-  cow: { height: 1.55, headY: 1.05, headZ: 0.0, speed: 1.25, body: 1.0 },
-  sheep: { height: 1.05, headY: 0.82, headZ: 0.0, speed: 1.5, body: 1.0 },
-  chicken: { height: 0.55, headY: 0.5, headZ: 0.0, speed: 1.9, body: 1.0 },
+  cow: { height: 1.55, headY: 1.05, headX: 0.78, speed: 1.25, body: 1.0 },
+  sheep: { height: 1.05, headY: 0.82, headX: 0.5, speed: 1.5, body: 1.0 },
+  chicken: { height: 0.55, headY: 0.5, headX: 0.2, speed: 1.9, body: 1.0 },
+  deer: { height: 1.55, headY: 1.42, headX: 0.62, speed: 1.8, body: 1.0 },
+  boar: { height: 1.1, headY: 0.86, headX: 0.56, speed: 1.35, body: 1.0 },
+  rabbit: { height: 0.42, headY: 0.35, headX: 0.2, speed: 1.7, body: 1.0 },
 };
 
 function makeAnimal(kind, x, z, rnd, poly) {
@@ -3219,13 +3324,14 @@ function makeAnimal(kind, x, z, rnd, poly) {
   body.receiveShadow = false;
   g.add(body);
   const headGroup = new THREE.Group();
-  headGroup.position.set(kind === 'cow' ? 0.78 : kind === 'sheep' ? 0.5 : 0.2, info.headY, 0);
+  headGroup.position.set(info.headX, info.headY, 0);
   const head = new THREE.Mesh(geo.head, animalMat);
   headGroup.add(head);
   g.add(headGroup);
   const y = terrainHeight(x, z);
   g.position.set(x, y, z);
-  const scale = (kind === 'cow' ? 1.25 : kind === 'sheep' ? 1.0 : 0.9) * (0.9 + rnd() * 0.25);
+  const baseScale = { cow: 1.25, sheep: 1.0, chicken: 0.9, deer: 1.15, boar: 1.05, rabbit: 0.9 }[kind] || 1;
+  const scale = baseScale * (0.9 + rnd() * 0.25);
   g.scale.setScalar(scale);
   g.visible = false;
   scene.add(g);
@@ -3274,6 +3380,33 @@ function spawnVillageAnimals(vx, vz, kind, count, rnd, poly) {
     }
     if (!ok) continue;
     makeAnimal(species, ax, az, rnd, poly);
+  }
+}
+
+/* Animais selvagens: cervos, javalis e coelhos vivem fora das vilas também */
+function spawnWildAnimals(cfg, seed, count = 28) {
+  const rnd = mulberry32(seed);
+  const bounds = polyBounds(cfg.poly);
+  const kinds = ['deer', 'boar', 'rabbit', 'deer', 'rabbit', 'boar'];
+  let done = 0;
+  let tries = 0;
+  while (done < count && tries < 5000) {
+    tries++;
+    const x = bounds.minX + rnd() * (bounds.maxX - bounds.minX);
+    const z = bounds.minZ + rnd() * (bounds.maxZ - bounds.minZ);
+    if (!pointInPoly(x, z, cfg.poly)) continue;
+    if (distToEdges(x, z, cfg.poly) < 5) continue;
+    if (obstacleBlocked(x, z, terrainHeight(x, z))) continue;
+    let nearVillage = false;
+    for (const v of villageCenters) {
+      if (Math.hypot(x - v.x, z - v.z) < v.radius + 12) {
+        nearVillage = true;
+        break;
+      }
+    }
+    if (nearVillage) continue;
+    makeAnimal(kinds[Math.floor(rnd() * kinds.length)], x, z, rnd, cfg.poly);
+    done++;
   }
 }
 
@@ -3356,6 +3489,178 @@ const VILLAGE_KINDS = [
 ];
 const villageCenters = [];
 
+/* ---------- Capital: castelo, muralha e cavaleiros ---------- */
+const boxGeo = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+function makeCastle(x, z, rnd) {
+  const y = terrainHeight(x, z);
+  const half = 7.4;
+  const wallH = 3.8;
+  const gate = 2.6;
+
+  /* Pátio de pedra */
+  pushGeo('houseStone', new THREE.CylinderGeometry(half + 1.1, half + 1.1, 0.28, 28), x, y + 0.14, z);
+
+  /* Muralha: norte, leste e oeste fechados; sul com portão no meio */
+  pushGeo('houseStone', boxGeo(half * 2, wallH, 0.8), x, y + wallH / 2, z - half);
+  pushGeo('houseStone', boxGeo(0.8, wallH, half * 2), x - half, y + wallH / 2, z);
+  pushGeo('houseStone', boxGeo(0.8, wallH, half * 2), x + half, y + wallH / 2, z);
+  const sideLen = half - gate / 2;
+  pushGeo('houseStone', boxGeo(sideLen, wallH, 0.8), x - (gate / 2 + sideLen / 2), y + wallH / 2, z + half);
+  pushGeo('houseStone', boxGeo(sideLen, wallH, 0.8), x + (gate / 2 + sideLen / 2), y + wallH / 2, z + half);
+
+  /* Ameias no alto dos muros */
+  for (let i = -6; i <= 6; i++) {
+    const px = x + i * 1.12;
+    const pz = z + i * 1.12;
+    pushGeo('houseStone', boxGeo(0.58, 0.6, 0.92), px, y + wallH + 0.3, z - half);
+    if (Math.abs(px - x) > gate / 2) pushGeo('houseStone', boxGeo(0.58, 0.6, 0.92), px, y + wallH + 0.3, z + half);
+    pushGeo('houseStone', boxGeo(0.92, 0.6, 0.58), x - half, y + wallH + 0.3, pz);
+    pushGeo('houseStone', boxGeo(0.92, 0.6, 0.58), x + half, y + wallH + 0.3, pz);
+  }
+
+  /* Muros como obstáculos: o portão fica livre */
+  for (let i = -6; i <= 6; i += 1) {
+    const px = x + i * 1.12;
+    const pz = z + i * 1.12;
+    obstacles.push({ x: px, z: z - half, r: 0.72 });
+    obstacles.push({ x: x - half, z: pz, r: 0.72 });
+    obstacles.push({ x: x + half, z: pz, r: 0.72 });
+    if (Math.abs(px - x) > gate / 2) obstacles.push({ x: px, z: z + half, r: 0.72 });
+  }
+
+  /* Quatro torres com telhado, janela e ponteiro dourado */
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const tx = x + sx * half;
+      const tz = z + sz * half;
+      pushGeo('houseStone', new THREE.CylinderGeometry(1.5, 1.75, wallH + 3, 10), tx, y + (wallH + 3) / 2, tz);
+      pushGeo('roofSlate', new THREE.ConeGeometry(2.05, 2.3, 10), tx, y + wallH + 4.15, tz);
+      pushGeo('window', boxGeo(0.14, 0.72, 0.44), tx + sx * 1.32, y + wallH + 1.5, tz);
+      pushGeo('gold', new THREE.ConeGeometry(0.1, 0.7, 5), tx, y + wallH + 5.6, tz);
+      obstacles.push({ x: tx, z: tz, r: 1.7 });
+    }
+  }
+
+  /* Torre central (keep) */
+  pushGeo('houseStone', boxGeo(5.2, 8.4, 5.2), x, y + 4.2, z);
+  pushGeo('houseStone', boxGeo(5.9, 0.5, 5.9), x, y + 8.5, z);
+  for (let i = 0; i < 3; i++) {
+    pushGeo('window', boxGeo(0.5, 0.9, 0.14), x - 1.4 + i * 1.4, y + 5.6, z - 2.66);
+  }
+  pushGeo('roofSlate', new THREE.ConeGeometry(4.3, 3.5, 4), x, y + 10.5, z, 1, 1, Math.PI / 4);
+  pushGeo('iron', new THREE.CylinderGeometry(0.05, 0.05, 3.2, 5), x, y + 13.5, z);
+  pushGeo('clothRed', new THREE.PlaneGeometry(1.7, 1.05), x + 0.86, y + 14.3, z);
+  pushGeo('door', boxGeo(1.7, 2.5, 0.2), x, y + 1.25, z + 2.66);
+  obstacles.push({ x, z, r: 3.1 });
+
+  /* Entrada do castelo */
+  pushGeo('houseStone', boxGeo(gate + 1.6, 0.3, 2.0), x, y + 0.15, z + half + 0.7);
+  pushGeo('timber', boxGeo(0.28, 3.0, 0.3), x - gate / 2, y + 1.5, z + half + 0.55);
+  pushGeo('timber', boxGeo(0.28, 3.0, 0.3), x + gate / 2, y + 1.5, z + half + 0.55);
+  pushGeo('timber', boxGeo(gate + 0.6, 0.3, 0.34), x, y + 3.0, z + half + 0.55);
+  lampPost(x - gate / 2 - 0.9, z + half + 1.3, rnd);
+  lampPost(x + gate / 2 + 0.9, z + half + 1.3, rnd);
+
+  /* Bandeiras nas esquinas */
+  for (const sx of [-1, 1]) {
+    pushGeo('iron', new THREE.CylinderGeometry(0.04, 0.04, 2.4, 5), x + sx * 1.9, y + 9.6, z - 2.1);
+    pushGeo('clothBlue', new THREE.PlaneGeometry(1.0, 0.65), x + sx * 1.9 + 0.5, y + 10.3, z - 2.1);
+  }
+}
+
+/* Cavaleiro montado: patrulha a praça da capital */
+const horseCoatMat = mat(0x5a3b26, { roughness: 0.9 });
+const horseManeMat = mat(0x2d1f15, { roughness: 0.95 });
+const knightArmorMat = mat(0x9aa3b5, { roughness: 0.45, metalness: 0.35 });
+const knightCapeMat = mat(0xa6403a, { roughness: 0.8, map: texCloth });
+
+function makeKnight(x, z, rnd, cx, cz, orbit, color) {
+  const g = new THREE.Group();
+  const horse = new THREE.Group();
+  g.add(horse);
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 9), horseCoatMat);
+  body.scale.set(1.55, 0.95, 0.82);
+  body.position.y = 1.18;
+  body.castShadow = true;
+  horse.add(body);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 0.85, 7), horseCoatMat);
+  neck.position.set(0.72, 1.6, 0);
+  neck.rotation.z = -0.42;
+  horse.add(neck);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.28), horseCoatMat);
+  head.position.set(1.02, 1.95, 0);
+  horse.add(head);
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.12), horseManeMat);
+  mane.position.set(0.55, 1.72, 0);
+  horse.add(mane);
+
+  for (const sx of [-0.5, 0.5]) {
+    for (const sz of [-0.24, 0.24]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.95, 6), horseCoatMat);
+      leg.position.set(sx, 0.48, sz);
+      leg.castShadow = true;
+      horse.add(leg);
+    }
+  }
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.8, 6), horseManeMat);
+  tail.position.set(-0.82, 1.2, 0);
+  tail.rotation.z = Math.PI / 2.3;
+  horse.add(tail);
+
+  /* Cavaleiro com elmo, capa e lança */
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 5, 8), knightArmorMat);
+  torso.position.set(0, 1.95, 0);
+  torso.castShadow = true;
+  g.add(torso);
+  const cape = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.85, 0.1), knightCapeMat);
+  cape.position.set(-0.2, 1.72, 0);
+  cape.rotation.z = 0.16;
+  g.add(cape);
+  const rhead = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), knightArmorMat);
+  rhead.position.set(0, 2.3, 0);
+  g.add(rhead);
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.34, 5), knightCapeMat);
+  plume.position.set(0, 2.55, 0);
+  g.add(plume);
+  const lance = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 2.6, 5), npcToolMat || knightArmorMat);
+  lance.position.set(0.5, 2.1, 0.18);
+  lance.rotation.z = -0.24;
+  g.add(lance);
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.34), knightCapeMat);
+  shield.position.set(-0.28, 1.95, 0.24);
+  g.add(shield);
+
+  g.position.set(x, terrainHeight(x, z), z);
+  g.scale.setScalar(0.95 + rnd() * 0.1);
+  scene.add(g);
+  knights.push({
+    mesh: g,
+    cx,
+    cz,
+    orbit,
+    angle: rnd() * TAU,
+    speed: 0.16 + rnd() * 0.08,
+    phase: rnd() * TAU,
+    color,
+  });
+}
+
+function updateKnights(dt, t) {
+  for (const k of knights) {
+    k.angle += k.speed * dt;
+    const x = k.cx + Math.cos(k.angle) * k.orbit;
+    const z = k.cz + Math.sin(k.angle) * k.orbit;
+    k.mesh.position.set(x, terrainHeight(x, z), z);
+    k.mesh.rotation.y = -k.angle + Math.PI / 2;
+    k.mesh.position.y += Math.abs(Math.sin(t * 2.4 + k.phase)) * 0.06;
+    k.mesh.visible = Math.hypot(state.pos.x - x, state.pos.z - z) < 150;
+  }
+}
+
 function villageSpot(cfg, i, rnd, radius) {
   const bounds = polyBounds(cfg.poly);
   let bestX = 0;
@@ -3396,27 +3701,63 @@ REGIONS.forEach((cfg, i) => {
     const [vx, vz] = villageSpot(cfg, i, rnd, vk.radius);
     if (!vx && !vz) return;
     villageCenters.push({ x: vx, z: vz, radius: vk.radius, kind: vk.kind, region: cfg.name });
+    const isCapital = vk.kind === 'large';
 
-    /* Casas no estilo do reino, com tamanhos diferentes */
+    /* Ruas internas: um anel em volta da praça e quatro ruas em cruz */
+    const streetR = isCapital ? 10.6 : 6.4;
+    const ringPts = [];
+    for (let a = 0; a <= 30; a++) {
+      const ang = (a / 30) * TAU;
+      ringPts.push([vx + Math.cos(ang) * streetR, vz + Math.sin(ang) * streetR]);
+    }
+    villageStreetList.push(ringPts);
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * TAU + Math.PI / 4;
+      const pts = [];
+      for (let s = 0; s <= 8; s++) {
+        const r = streetR + ((vk.radius * 1.02 - streetR) * s) / 8;
+        pts.push([vx + Math.cos(ang) * r, vz + Math.sin(ang) * r]);
+      }
+      villageStreetList.push(pts);
+    }
+
+    /* A vila grande é a capital: castelo no centro e cavaleiros na praça */
+    if (isCapital) {
+      makeCastle(vx, vz, rnd);
+      for (let k = 0; k < 4; k++) makeKnight(vx, vz, rnd, vx, vz, 12.4 + k * 1.1, cfg.color);
+    }
+
+    /* Casas em anéis: as fachadas ficam alinhadas e as ruas passam entre elas */
     const houseSpots = [];
+    const ringPlan = [
+      { r: vk.radius * 0.56, share: 0.4 },
+      { r: vk.radius * 0.77, share: 0.34 },
+      { r: vk.radius * 0.97, share: 0.26 },
+    ];
     let housesBuilt = 0;
-    let houseTries = 0;
-    while (housesBuilt < vk.houses && houseTries < 4000) {
-      houseTries++;
-      const ang = rnd() * TAU;
-      const r = 4.5 + Math.sqrt(rnd()) * vk.radius;
-      const hx = vx + Math.cos(ang) * r;
-      const hz = vz + Math.sin(ang) * r;
-      if (!pointInPoly(hx, hz, cfg.poly)) continue;
-      if (distToEdges(hx, hz, cfg.poly) < 6) continue;
-      if (Math.hypot(hx - kingdoms[i].x, hz - kingdoms[i].z) < 12) continue;
-      if (Math.hypot(hx - guardians[i].x, hz - guardians[i].z) < 10) continue;
-      if (houseSpots.some(([px, pz]) => Math.hypot(hx - px, hz - pz) < 6.4)) continue;
-      houseSpots.push([hx, hz]);
-      const face = Math.atan2(vx - hx, vz - hz) + (rnd() - 0.5) * 0.35;
-      const hsize = vk.kind === 'large' ? (rnd() < 0.25 ? 'large' : rnd() < 0.6 ? 'medium' : 'small') : vk.kind === 'medium' ? (rnd() < 0.3 ? 'medium' : 'small') : 'small';
-      makeHouse(hx, hz, face, rnd, cfg.name, hsize);
-      housesBuilt++;
+    for (let ring = 0; ring < ringPlan.length && housesBuilt < vk.houses; ring++) {
+      const plan = ringPlan[ring];
+      const want = Math.min(vk.houses - housesBuilt, Math.max(3, Math.round(vk.houses * plan.share)));
+      for (let h = 0; h < want && housesBuilt < vk.houses; h++) {
+        for (let attempt = 0; attempt < 6; attempt++) {
+          const ang = (h / want) * TAU + ring * 0.42 + (rnd() - 0.5) * 0.12;
+          const r = plan.r + (rnd() - 0.5) * vk.radius * 0.07;
+          const hx = vx + Math.cos(ang) * r;
+          const hz = vz + Math.sin(ang) * r;
+          if (!pointInPoly(hx, hz, cfg.poly)) continue;
+          if (distToEdges(hx, hz, cfg.poly) < 6) continue;
+          if (Math.hypot(hx - kingdoms[i].x, hz - kingdoms[i].z) < 12) continue;
+          if (Math.hypot(hx - guardians[i].x, hz - guardians[i].z) < 10) continue;
+          if (Math.hypot(hx - vx, hz - vz) < (isCapital ? 11.2 : 5.4)) continue;
+          if (houseSpots.some(([px, pz]) => Math.hypot(hx - px, hz - pz) < 6.2)) continue;
+          houseSpots.push([hx, hz]);
+          const face = Math.atan2(vx - hx, vz - hz);
+          const hsize = vk.kind === 'large' ? (rnd() < 0.25 ? 'large' : rnd() < 0.6 ? 'medium' : 'small') : vk.kind === 'medium' ? (rnd() < 0.3 ? 'medium' : 'small') : 'small';
+          makeHouse(hx, hz, face, rnd, cfg.name, hsize);
+          housesBuilt++;
+          break;
+        }
+      }
     }
 
     /* Moradores */
@@ -3439,7 +3780,8 @@ REGIONS.forEach((cfg, i) => {
       }
       if (!okSpot) continue;
       const dataIdx = (i * 5 + n + vIndex * 3) % NPC_DATA.length;
-      makeNPC(nx, nz, NPC_DATA[dataIdx], rnd, vx, vz, cfg.poly);
+      const npcData = { ...NPC_DATA[dataIdx], merchant: (isCapital || vk.kind === 'medium') && n === 0 };
+      makeNPC(nx, nz, npcData, rnd, vx, vz, cfg.poly);
     }
 
     /* Estruturas da vila: cercas, caixotes, lampiões, bancos e carroça */
@@ -3477,8 +3819,8 @@ REGIONS.forEach((cfg, i) => {
       }
     }
 
-    /* Poço central nas vilas grande e média */
-    if (vk.kind !== 'small') {
+    /* Poço central nas vilas médias (a capital tem o castelo no centro) */
+    if (vk.kind === 'medium') {
       const wellY = terrainHeight(vx, vz);
       pushGeo('houseStone', new THREE.CylinderGeometry(1.1, 1.2, 0.6, 12), vx, wellY + 0.3, vz, 1, 1, 0);
       pushGeo('water', new THREE.CircleGeometry(0.85, 20), vx, wellY + 0.62, vz, 1, 1, 0, -Math.PI / 2);
@@ -3490,9 +3832,17 @@ REGIONS.forEach((cfg, i) => {
       obstacles.push({ x: vx, z: vz, r: 1.2 });
     }
 
+    /* Cavaleiros também patrulham a entrada da capital */
+    if (isCapital) {
+      for (let k = 0; k < 2; k++) makeKnight(vx, vz, rnd, vx, vz, 20 + k * 1.5, cfg.color);
+    }
+
     /* Animais da vila: galinhas, vacas e ovelhas */
     spawnVillageAnimals(vx, vz, vk.kind, vk.animals, rnd, cfg.poly);
   });
+
+  /* Depois da última vila do reino, solta os animais selvagens no mapa */
+  spawnWildAnimals(cfg, 800 + i * 41);
 });
 
 /* Pontos de teleporte próximos aos guardiões */
@@ -3827,6 +4177,9 @@ routeList.forEach((pts, i) => {
   furnish(pts, 1300 + i * 13);
 });
 
+/* Ruas internas das vilas e capitais */
+for (const pts of villageStreetList) addRibbon(pts);
+
 if (pathIdx.length) {
   const pathGeo = new THREE.BufferGeometry();
   pathGeo.setAttribute('position', new THREE.Float32BufferAttribute(pathVerts, 3));
@@ -3875,11 +4228,45 @@ if (pathIdx.length) {
   }
 }
 
+/* Grade das árvores: acha a mais próxima sem varrer o continente inteiro */
+const treeGrid = new Map();
+const TREE_CELL = 12;
+function buildTreeGrid() {
+  for (const n of treeNodes) {
+    const k = `${Math.floor(n.x / TREE_CELL)}|${Math.floor(n.z / TREE_CELL)}`;
+    const arr = treeGrid.get(k);
+    if (arr) arr.push(n);
+    else treeGrid.set(k, [n]);
+  }
+}
+function nearestTree() {
+  const cx = Math.floor(state.pos.x / TREE_CELL);
+  const cz = Math.floor(state.pos.z / TREE_CELL);
+  let best = null;
+  let bestD = 3.0;
+  for (let a = -1; a <= 1; a++) {
+    for (let b = -1; b <= 1; b++) {
+      const arr = treeGrid.get(`${cx + a}|${cz + b}`);
+      if (!arr) continue;
+      for (const n of arr) {
+        if (n.cooldown > 0) continue;
+        const d = Math.hypot(state.pos.x - n.x, state.pos.z - n.z);
+        if (d < bestD) {
+          bestD = d;
+          best = n;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /* Junta todos os enfeites em poucas malhas */
 flushProps();
 buildGrass();
 initItemMeshes();
 buildObstacleGrid();
+buildTreeGrid();
 buildLightPools();
 buildLampGlows();
 buildLampLights();
@@ -3929,6 +4316,25 @@ addPart(armL, new THREE.SphereGeometry(0.1, 8, 8), skinMat, 0, -0.52, 0);
 addPart(armR, new THREE.SphereGeometry(0.1, 8, 8), skinMat, 0, -0.52, 0);
 rig.add(armL, armR);
 
+/* Machado na mão: aparece quando o jogador cria o machado */
+const heldAxe = new THREE.Group();
+heldAxe.position.set(0, -0.56, 0.06);
+heldAxe.rotation.x = -0.35;
+const axeHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.9, 6), mat(0x5a4028, { map: texWood }));
+axeHandle.position.y = -0.28;
+axeHandle.castShadow = true;
+heldAxe.add(axeHandle);
+const axeHead = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.08), mat(0x9aa3b5, { metalness: 0.4, roughness: 0.5 }));
+axeHead.position.set(0.13, -0.68, 0);
+axeHead.rotation.z = 0.1;
+heldAxe.add(axeHead);
+heldAxe.visible = false;
+armR.add(heldAxe);
+
+function refreshTool() {
+  heldAxe.visible = Boolean(crafted.machado);
+}
+
 /* ---------- Estado ---------- */
 const state = {
   pos: new THREE.Vector3(startX, terrainHeight(startX, startZ), startZ),
@@ -3973,8 +4379,10 @@ window.addEventListener('keydown', (e) => {
     if (!dialogEl.classList.contains('hidden')) closeDialog();
     else if (nearGuardian) openDialog(nearGuardian);
     else if (nearNPC) openNPCDialog(nearNPC);
+    else if (nearTree) chopTree(nearTree);
     else if (nearDoor) toggleDoor(nearDoor);
   }
+  if (k === 'c') toggleCraft();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
@@ -4117,7 +4525,8 @@ document.getElementById('againBtn').addEventListener('click', () => location.rel
 
 /* ---------- Inventário e artesanato ---------- */
 const inv = { madeira: 0, pedra: 0, fibra: 0 };
-const crafted = { botas: false, cajado: false, tocha: false };
+const crafted = { botas: false, cajado: false, tocha: false, machado: false, picareta: false };
+const wallet = { coins: 10 };
 
 const RECIPES = [
   {
@@ -4138,14 +4547,37 @@ const RECIPES = [
     need: { madeira: 1, fibra: 2 },
     effect: 'Acende uma luz que anda com você.',
   },
+  {
+    id: 'machado',
+    name: 'Machado de lenhador',
+    need: { madeira: 3, pedra: 2 },
+    effect: 'Cada árvore rende +2 madeira.',
+  },
+  {
+    id: 'picareta',
+    name: 'Picareta de pedra',
+    need: { madeira: 2, pedra: 3 },
+    effect: 'Cada pedra rende +1 pedra.',
+  },
 ];
 
 const bagEl = document.getElementById('bagPanel');
+const craftEl = document.getElementById('craftPanel');
+const shopEl = document.getElementById('shopPanel');
 const invGridEl = document.getElementById('invGrid');
 const recipeListEl = document.getElementById('recipeList');
+const shopListEl = document.getElementById('shopList');
+const shopTitleEl = document.getElementById('shopTitle');
+const shopCoinsEl = document.getElementById('shopCoins');
 const bagBtn = document.getElementById('bagBtn');
+const craftBtn = document.getElementById('craftBtn');
 const viewBtn = document.getElementById('viewBtn');
+const coinCountEl = document.getElementById('coinCount');
+const mapModeBtn = document.getElementById('mapModeBtn');
+const shopBtn = document.getElementById('shopBtn');
 const toastsEl = document.getElementById('toasts');
+let shopNpc = null;
+let mapMode = 'reinos';
 
 const invSlots = {};
 for (const [key, def] of Object.entries(RESOURCES)) {
@@ -4162,6 +4594,11 @@ function canCraft(recipe) {
 
 function refreshBag() {
   for (const key of Object.keys(inv)) invSlots[key].textContent = String(inv[key]);
+  if (coinCountEl) coinCountEl.textContent = String(wallet.coins);
+  refreshQuests();
+}
+
+function refreshCraft() {
   recipeListEl.innerHTML = '';
   for (const r of RECIPES) {
     const row = document.createElement('div');
@@ -4178,6 +4615,7 @@ function refreshBag() {
     btn.addEventListener('click', () => craftItem(r.id));
     recipeListEl.appendChild(row);
   }
+  refreshBuilds();
 }
 
 /* ---------- Conquistas ---------- */
@@ -4189,7 +4627,7 @@ const ACH = {
   firstGuardian: 'Primeiro guardião',
   allGuardians: 'Todos os 7 guardiões',
   firstCraft: 'Primeiro item criado',
-  allCrafts: 'Todos os 3 itens',
+  allCrafts: 'Todos os itens criados',
   allRealms: 'Visitou os 7 reinos',
   builder: 'Primeira construção',
 };
@@ -4205,22 +4643,46 @@ function unlock(id) {
 /* ---------- Missões ---------- */
 const questListEl = document.getElementById('questList');
 const QUESTS = [
-  { id: 'q1', text: 'Recolha 5 madeiras', done: () => inv.madeira >= 5 },
-  { id: 'q2', text: 'Fale com o guardião de Guilherme', done: () => guardians[0] && guardians[0].spoken },
-  { id: 'q3', text: 'Ache 3 fragmentos', done: () => state.fragments >= 3 },
-  { id: 'q4', text: 'Crie uma tocha', done: () => crafted.tocha },
-  { id: 'q5', text: 'Visite todos os 7 reinos', done: () => visitedRealms.size >= 7 },
+  { id: 'q1', text: 'Recolha 5 madeiras', reward: 8, done: () => inv.madeira >= 5 },
+  { id: 'q2', text: 'Fale com o guardião de Guilherme', reward: 12, done: () => guardians[0] && guardians[0].spoken },
+  { id: 'q3', text: 'Ache 3 fragmentos', reward: 10, done: () => state.fragments >= 3 },
+  { id: 'q4', text: 'Crie uma tocha', reward: 10, done: () => crafted.tocha },
+  { id: 'q5', text: 'Visite todos os 7 reinos', reward: 25, done: () => visitedRealms.size >= 7 },
+  { id: 'q6', text: 'Corte 3 árvores', reward: 10, done: () => treesChopped >= 3 },
+  { id: 'q7', text: 'Compre algo numa loja', reward: 8, done: () => shopBought > 0 },
 ];
 const visitedRealms = new Set();
+const questClaimed = {};
+let treesChopped = 0;
+let shopBought = 0;
+
+function addCoins(n) {
+  wallet.coins += n;
+  if (coinCountEl) coinCountEl.textContent = String(wallet.coins);
+}
+
+function claimQuest(q) {
+  if (!q || questClaimed[q.id] || !q.done()) return;
+  questClaimed[q.id] = true;
+  addCoins(q.reward);
+  toast(`+${q.reward} moedas`);
+  refreshBag();
+  saveProgress();
+}
 
 function refreshQuests() {
   if (!questListEl) return;
   questListEl.innerHTML = '';
   for (const q of QUESTS) {
     const d = q.done();
+    const claimed = questClaimed[q.id];
     const row = document.createElement('div');
     row.className = 'recipe';
-    row.innerHTML = `<div class="rinfo"><b>${q.text}</b></div><span class="rbtn" style="background:${d ? '#7bd389' : 'rgba(120,135,180,0.28)'};color:${d ? '#10152e' : '#a9b4d6'}">${d ? 'Feito' : '...'}</span>`;
+    row.innerHTML =
+      `<div class="rinfo"><b>${q.text}</b><span>Recompensa: ${q.reward} moedas</span></div>` +
+      `<button type="button" class="rbtn" ${d && !claimed ? '' : 'disabled'}>${claimed ? 'Resgatado' : d ? 'Resgatar' : '...'}</button>`;
+    const btn = row.querySelector('.rbtn');
+    if (d && !claimed) btn.addEventListener('click', () => claimQuest(q));
     questListEl.appendChild(row);
     if (d && !achievements['q_' + q.id]) {
       achievements['q_' + q.id] = true;
@@ -4282,7 +4744,7 @@ function placeBuild(id) {
   unlock('builder');
   toast(`Colocado: ${b.name}`);
   refreshBag();
-  refreshBuilds();
+  refreshCraft();
   saveProgress();
 }
 
@@ -4304,13 +4766,15 @@ function craftItem(id) {
   crafted[id] = true;
   const craftedCount = Object.values(crafted).filter(Boolean).length;
   if (craftedCount === 1) unlock('firstCraft');
-  if (craftedCount === 3) unlock('allCrafts');
+  if (craftedCount === Object.keys(crafted).length) unlock('allCrafts');
   if (id === 'tocha') {
     /* Tocha: sem point light real, brilho visual apenas */
     torchLight = null;
   }
   toast(`Criado: ${r.name}`);
   refreshBag();
+  refreshCraft();
+  refreshTool();
   saveProgress();
 }
 
@@ -4318,22 +4782,101 @@ function toggleBag(force) {
   const open = force === undefined ? bagEl.classList.contains('hidden') : force;
   bagEl.classList.toggle('hidden', !open);
   if (open) {
+    toggleCraft(false);
+    closeShop();
     state.paused = true;
     refreshBag();
-    refreshQuests();
-    refreshBuilds();
+  } else {
+    state.paused = !dialogEl.classList.contains('hidden');
+  }
+}
+
+function toggleCraft(force) {
+  const open = force === undefined ? craftEl.classList.contains('hidden') : force;
+  craftEl.classList.toggle('hidden', !open);
+  if (open) {
+    toggleBag(false);
+    closeShop();
+    state.paused = true;
+    refreshCraft();
   } else {
     state.paused = !dialogEl.classList.contains('hidden');
   }
 }
 
 bagBtn.addEventListener('click', () => toggleBag());
+craftBtn.addEventListener('click', () => toggleCraft());
 document.getElementById('bagClose').addEventListener('click', () => toggleBag(false));
+document.getElementById('craftClose').addEventListener('click', () => toggleCraft(false));
 bagEl.addEventListener('pointerdown', (e) => {
   if (e.target === bagEl) toggleBag(false);
 });
+craftEl.addEventListener('pointerdown', (e) => {
+  if (e.target === craftEl) toggleCraft(false);
+});
 
 document.getElementById('bagBtn').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+/* ---------- Loja ---------- */
+const SHOP_ITEMS = [
+  { id: 'madeira', name: 'Madeira', price: 3, amount: 3 },
+  { id: 'pedra', name: 'Pedra', price: 3, amount: 3 },
+  { id: 'fibra', name: 'Fibra', price: 2, amount: 3 },
+  { id: 'tocha', name: 'Tocha pronta', price: 9, amount: 1 },
+];
+
+function refreshShop() {
+  if (!shopListEl) return;
+  shopCoinsEl.textContent = `${wallet.coins} moedas`;
+  shopListEl.innerHTML = '';
+  for (const s of SHOP_ITEMS) {
+    const row = document.createElement('div');
+    row.className = 'recipe';
+    const already = s.id === 'tocha' && crafted.tocha;
+    row.innerHTML =
+      `<div class="rinfo"><b>${s.name}</b><span>${s.amount} unidade${s.amount > 1 ? 's' : ''}</span><span class="reff">${s.price} moedas</span></div>` +
+      `<button type="button" class="rbtn" ${already ? 'disabled' : ''}>${already ? 'Já tem' : 'Comprar'}</button>`;
+    const btn = row.querySelector('.rbtn');
+    btn.disabled = already || wallet.coins < s.price;
+    btn.addEventListener('click', () => buyItem(s));
+    shopListEl.appendChild(row);
+  }
+}
+
+function buyItem(s) {
+  if (wallet.coins < s.price || (s.id === 'tocha' && crafted.tocha)) return;
+  wallet.coins -= s.price;
+  if (s.id === 'tocha') crafted.tocha = true;
+  else inv[s.id] += s.amount;
+  shopBought++;
+  addCoins(0);
+  toast(`Comprou: ${s.name}`);
+  refreshShop();
+  refreshBag();
+  refreshCraft();
+  saveProgress();
+}
+
+function openShop(npc) {
+  shopNpc = npc || null;
+  shopTitleEl.textContent = npc ? `Loja de ${npc.name}` : 'Loja';
+  shopEl.classList.remove('hidden');
+  state.paused = true;
+  refreshShop();
+}
+
+function closeShop() {
+  if (!shopEl) return;
+  shopEl.classList.add('hidden');
+  shopNpc = null;
+  state.paused = !dialogEl.classList.contains('hidden');
+}
+
+shopBtn.addEventListener('click', () => openShop(shopNpc));
+shopEl.addEventListener('pointerdown', (e) => {
+  if (e.target === shopEl) closeShop();
+});
+document.getElementById('shopClose').addEventListener('click', closeShop);
 
 function toggleView() {
   state.thirdPerson = !state.thirdPerson;
@@ -4348,8 +4891,10 @@ function refreshViewBtn() {
 
 viewBtn.addEventListener('click', toggleView);
 refreshViewBtn();
+refreshTool();
 refreshQuests();
-refreshBuilds();
+refreshCraft();
+refreshBag();
 
 document.getElementById('photoBtn').addEventListener('click', async () => {
   try {
@@ -4365,6 +4910,22 @@ document.getElementById('photoBtn').addEventListener('click', async () => {
 });
 
 const collectRadius = () => 1.9 + (crafted.cajado ? 0.9 : 0);
+const treeCooldowns = new Set();
+
+/* Cortar árvore: madeira na hora, com descanso para a árvore não virar torneira */
+function chopTree(node) {
+  if (!node || node.cooldown > 0) return;
+  const amount = 2 + (crafted.machado ? 2 : 0);
+  inv.madeira += amount;
+  treesChopped++;
+  node.cooldown = 45;
+  treeCooldowns.add(node);
+  spawnBurst(node.x, node.z, 0xb0793c, terrainHeight(node.x, node.z) + 1.3);
+  playTone(300, 0.12, 0.08, 'square');
+  toast(`+${amount} Madeira`);
+  refreshBag();
+  saveProgress();
+}
 
 /* ---------- Guardiões: conversa ---------- */
 const dialogEl = document.getElementById('dialog');
@@ -4421,6 +4982,7 @@ function openDialog(g) {
   dialogNameEl.textContent = `${g.name} · ${g.title}`;
   dialogLogEl.innerHTML = '';
   dialogChoicesEl.innerHTML = '';
+  shopBtn.classList.add('hidden');
   dialogMsg('npc', g.story);
   dialogCloseBtn.classList.remove('hidden');
   dialogCloseBtn.textContent = 'Continuar';
@@ -4429,6 +4991,7 @@ function openDialog(g) {
   if (!g.spoken) {
     g.spoken = true;
     state.spoken++;
+    addCoins(3);
     countGuardEl.textContent = String(state.spoken);
     if (state.spoken === 1) unlock('firstGuardian');
     if (state.spoken === guardians.length) unlock('allGuardians');
@@ -4441,6 +5004,8 @@ function openDialog(g) {
 
 function closeDialog() {
   dialogEl.classList.add('hidden');
+  shopBtn.classList.add('hidden');
+  closeShop();
   if (dialogNPC) dialogNPC.talking = false;
   dialogNPC = null;
   dialogDepth = 0;
@@ -4467,6 +5032,7 @@ function openNPCDialog(n) {
   dialogLogEl.innerHTML = '';
   dialogChoicesEl.innerHTML = '';
   dialogCloseBtn.classList.add('hidden');
+  shopBtn.classList.toggle('hidden', !n.merchant);
   dialogMsg('npc', `Olá, viajante. Sou ${n.name}, ${n.role} deste reino. O que você quer saber?`);
   const region = REGIONS.find((r) => pointInPoly(n.x, n.z, r.poly)) || REGIONS[0];
   const convo = REGION_DIALOGUES[region.name] || REGION_DIALOGUES.Tadeu;
@@ -4491,6 +5057,7 @@ function openNPCDialog(n) {
 talkBtn.addEventListener('click', (e) => {
   if (nearGuardian) openDialog(nearGuardian);
   else if (nearNPC) openNPCDialog(nearNPC);
+  else if (nearTree) chopTree(nearTree);
   else if (nearDoor) toggleDoor(nearDoor);
 });
 
@@ -4542,12 +5109,63 @@ mmStatic.height = MM_H;
   c.stroke();
 }
 
+/* Mapa dos biomas: mesmas formas, outra leitura do continente */
+const mmBiomeStatic = document.createElement('canvas');
+mmBiomeStatic.width = MM_W;
+mmBiomeStatic.height = MM_H;
+{
+  const c = mmBiomeStatic.getContext('2d');
+  tracePolyMM(c, CONTINENT);
+  c.fillStyle = '#1d3345';
+  c.fill();
+  for (const r of REGIONS) {
+    const biome = REGION_BIOMES[r.name];
+    tracePolyMM(c, r.poly);
+    c.fillStyle = biome ? biome.color : r.ground;
+    c.globalAlpha = 0.92;
+    c.fill();
+    c.globalAlpha = 1;
+    c.strokeStyle = 'rgba(230,240,255,0.55)';
+    c.lineWidth = 2;
+    c.stroke();
+  }
+  /* Selva: área própria dentro de Taracha */
+  c.beginPath();
+  c.arc(mmX(JUNGLE.x), mmY(JUNGLE.z), JUNGLE.r * MM_SCALE, 0, TAU);
+  c.fillStyle = 'rgba(16,82,45,0.85)';
+  c.fill();
+  c.strokeStyle = 'rgba(150,230,170,0.6)';
+  c.lineWidth = 2;
+  c.stroke();
+  /* Mar Aberto em três partes */
+  for (const zone of SEA_ZONES) {
+    c.beginPath();
+    c.arc(MM_W / 2, MM_H / 2, MM_W * 0.47, -zone.start - SEA_ARC, -zone.start);
+    c.strokeStyle = `#${zone.color.toString(16).padStart(6, '0')}`;
+    c.globalAlpha = 0.5;
+    c.lineWidth = 3;
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+  tracePolyMM(c, CONTINENT);
+  c.strokeStyle = '#e2edff';
+  c.lineWidth = 4;
+  c.stroke();
+}
+
+mapModeBtn.addEventListener('click', () => {
+  mapMode = mapMode === 'reinos' ? 'biomas' : 'reinos';
+  mapModeBtn.textContent = `Mapa: ${mapMode === 'reinos' ? 'Reinos' : 'Biomas'}`;
+  toast(mapMode === 'biomas' ? 'Mapa dos biomas' : 'Mapa dos reinos');
+  drawMinimap();
+});
+
 const REGION_CENTERS = REGIONS.map((r) => ({ name: r.name, c: centroid(r.poly) }));
 
 function drawMinimap() {
   const big = mm.classList.contains('expanded');
   mctx.clearRect(0, 0, MM_W, MM_H);
-  mctx.drawImage(mmStatic, 0, 0);
+  mctx.drawImage(mapMode === 'biomas' ? mmBiomeStatic : mmStatic, 0, 0);
 
   for (const f of fragments) {
     if (f.collected) continue;
@@ -4603,11 +5221,23 @@ function drawMinimap() {
     for (const r of REGION_CENTERS) {
       const x = mmX(r.c[0]);
       const y = mmY(r.c[1]);
+      const label = mapMode === 'biomas' ? REGION_BIOMES[r.name].name : r.name;
       mctx.lineWidth = 4;
       mctx.strokeStyle = 'rgba(6,10,26,0.85)';
-      mctx.strokeText(r.name, x, y);
+      mctx.strokeText(label, x, y);
       mctx.fillStyle = '#eef3ff';
-      mctx.fillText(r.name, x, y);
+      mctx.fillText(label, x, y);
+    }
+    if (mapMode === 'biomas') {
+      const jx = mmX(JUNGLE.x);
+      const jy = mmY(JUNGLE.z);
+      mctx.font = '700 15px system-ui, sans-serif';
+      mctx.lineWidth = 4;
+      mctx.strokeStyle = 'rgba(6,26,14,0.9)';
+      mctx.strokeText('Selva', jx, jy);
+      mctx.fillStyle = '#b9f5c8';
+      mctx.fillText('Selva', jx, jy);
+      mctx.font = '600 17px system-ui, sans-serif';
     }
     /* Legenda dos pontos de teleporte */
     mctx.font = '600 14px system-ui, sans-serif';
@@ -4693,6 +5323,7 @@ function collect(k) {
   spawnBurst(k.x, k.z, k.color);
   playCollect(k.color);
   state.collected++;
+  addCoins(5);
   countEl.textContent = String(state.collected);
   if (state.collected === 1) unlock('firstCrystal');
   if (state.collected === kingdoms.length) unlock('allCrystals');
@@ -4706,6 +5337,7 @@ function collectFragment(f) {
   spawnBurst(f.x, f.z, 0xfff6cf, 1.1);
   playTone(740, 0.1, 0.08);
   state.fragments++;
+  addCoins(2);
   countFragEl.textContent = String(state.fragments);
   if (state.fragments === 1) unlock('firstFrag');
   if (state.fragments === TOTAL_FRAGMENTS) unlock('allFrags');
@@ -4851,6 +5483,7 @@ let mmTimer = 0;
 let lastPrompt = '';
 let lastTarget = '';
 let nearDoor = null;
+let nearTree = null;
 
 /* Se o aparelho for fraco, baixa a qualidade para o jogo não travar */
 let perfTime = 0;
@@ -4981,6 +5614,7 @@ function animate() {
       it.collected = true;
       placeItemInstance(it, it.baseY, it.rot, 0);
       inv[it.type]++;
+      if (it.type === 'pedra' && crafted.picareta) inv.pedra++;
       spawnBurst(it.x, it.z, RESOURCES[it.type].color, it.baseY);
       playTone(520, 0.08, 0.06);
       toast(`+1 ${RESOURCES[it.type].name}`);
@@ -5062,6 +5696,13 @@ function animate() {
 
   updateNPCs(dt, t);
   updateAnimals(dt, t);
+  updateKnights(dt, t);
+
+  /* Árvores cortadas voltam a dar madeira depois de um tempo */
+  for (const n of treeCooldowns) {
+    n.cooldown -= dt;
+    if (n.cooldown <= 0) treeCooldowns.delete(n);
+  }
 
   lodTimer += dt;
   if (lodTimer > 0.3) {
@@ -5073,6 +5714,7 @@ function animate() {
   nearGuardian = null;
   nearNPC = null;
   nearDoor = null;
+  nearTree = null;
   if (state.active) {
     let bd = 5 + (crafted.cajado ? 2 : 0);
     for (const g of guardians) {
@@ -5102,11 +5744,16 @@ function animate() {
         }
       }
     }
+    if (!nearGuardian && !nearNPC && !nearDoor) nearTree = nearestTree();
   }
   const promptText = nearGuardian
     ? `Falar com ${nearGuardian.name}`
     : nearNPC
     ? `Falar com ${nearNPC.name}`
+    : nearTree
+    ? crafted.machado
+      ? 'Cortar árvore (machado)'
+      : 'Cortar árvore'
     : nearDoor
     ? nearDoor.target > 0
       ? 'Fechar a porta'
@@ -5117,7 +5764,7 @@ function animate() {
     promptEl.textContent = promptText ? `${promptText}${IS_TOUCH ? '' : ' — tecla E'}` : '';
     promptEl.classList.toggle('show', Boolean(promptText));
     talkBtn.classList.toggle('show', Boolean(promptText));
-    talkBtn.textContent = nearDoor ? (nearDoor.target > 0 ? 'Fechar' : 'Abrir') : 'Falar';
+    talkBtn.textContent = nearDoor ? (nearDoor.target > 0 ? 'Fechar' : 'Abrir') : nearTree ? 'Coletar' : 'Falar';
   }
 
   /* Bússola para o cristal mais perto */
@@ -5378,6 +6025,10 @@ function saveProgress() {
     const data = {
       inv,
       crafted,
+      coins: wallet.coins,
+      questClaimed,
+      treesChopped,
+      shopBought,
       collected: kingdoms.map((k) => k.collected),
       spoken: guardians.map((g) => g.spoken),
       fragments: fragments.map((f) => f.collected),
@@ -5401,6 +6052,10 @@ function loadProgress() {
     const data = JSON.parse(raw);
     if (data.inv) Object.assign(inv, data.inv);
     if (data.crafted) Object.assign(crafted, data.crafted);
+    if (typeof data.coins === 'number') wallet.coins = data.coins;
+    if (data.questClaimed) Object.assign(questClaimed, data.questClaimed);
+    if (typeof data.treesChopped === 'number') treesChopped = data.treesChopped;
+    if (typeof data.shopBought === 'number') shopBought = data.shopBought;
     if (data.collected) {
       data.collected.forEach((c, i) => {
         if (!c) return;
@@ -5480,5 +6135,9 @@ function loadProgress() {
 setInterval(saveProgress, 15000);
 
 loadProgress();
+refreshBag();
+refreshCraft();
+refreshTool();
+if (coinCountEl) coinCountEl.textContent = String(wallet.coins);
 
 animate();
