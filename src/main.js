@@ -352,7 +352,7 @@ const skyTopColor = new THREE.Color(SKY_TOP);
 const skyBotColor = new THREE.Color(SKY_BOTTOM);
 const nightTopColor = new THREE.Color(0x060a1a);
 const nightBotColor = new THREE.Color(0x1a1430);
-scene.fog = new THREE.FogExp2(0x6c6a8a, 0.00007);
+scene.fog = new THREE.FogExp2(0x6c6a8a, 0.00052);
 
 /* ---------- Névoa baixa (com altura) ----------
    O three só tem névoa por distância. Aqui os pedaços de shader da névoa
@@ -558,8 +558,6 @@ function makeGlowTexture(size = 128, falloff = 2.4, peak = 1) {
 }
 const glowTex = makeGlowTexture(128, 2.4);
 const glowTexSoft = makeGlowTexture(128, 1.5);
-/* Luz do chão: núcleo fraco e queda longa, para não virar disco branco */
-const glowTexGround = makeGlowTexture(128, 3.2, 0.62);
 
 /* Disco do sol e disco da lua: nascem e se põem no céu */
 const sunDisc = new THREE.Mesh(
@@ -1392,7 +1390,7 @@ let PROP_DETAIL = 0;
 /* Enfeites em blocos com dois níveis de detalhe:
    perto = modelo completo, longe = só as formas grandes. */
 const propBuckets = new Map();
-const PROP_CHUNK = 480;
+const PROP_CHUNK = 760;
 const propKey = (key, x, z) => `${key}|${Math.floor(x / PROP_CHUNK)}|${Math.floor(z / PROP_CHUNK)}`;
 
 function bucketFor(key, x, z) {
@@ -1523,7 +1521,7 @@ function makeBush(x, z, s, rnd) {
 
 /* Mato: agora vai para instâncias por bloco, sem física */
 const grassChunks = new Map();
-const GRASS_CHUNK = 220;
+const GRASS_CHUNK = 320;
 const grassMeshes = [];
 const grassDummy = new THREE.Object3D();
 let grassGeo = null;
@@ -1753,9 +1751,9 @@ function makeSignature(shape, x, z, s, rnd) {
 
 /* Junta tudo em poucos objetos: menos desenho, mais velocidade no celular */
 const propChunkMeshes = [];
-let NEAR_LOD = 900;
-let FAR_LOD = 2700;
-let grassRange = 600;
+let NEAR_LOD = 720;
+let FAR_LOD = 1500;
+let grassRange = 400;
 
 /* Alguns formatos têm índice e outros não: iguala antes de juntar */
 function mergeProps(list) {
@@ -1901,17 +1899,26 @@ function spawnItem(type, x, z) {
   });
 }
 
-/* Recursos em InstancedMesh: milhares de itens em apenas 3 desenhos */
+/* Recursos em InstancedMesh, separados por bloco: o three pode descartar
+   o bloco inteiro quando ele está fora da vista */
+const ITEM_CHUNK = 760;
 function initItemMeshes() {
-  for (const key of Object.keys(RESOURCES)) {
-    const list = items.filter((it) => it.type === key);
-    if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(RESOURCES[key].geo, resMats[key], list.length);
-    mesh.frustumCulled = false;
+  const groups = new Map();
+  for (const it of items) {
+    if (!RESOURCES[it.type]) continue;
+    const key = `${it.type}|${Math.floor(it.x / ITEM_CHUNK)}|${Math.floor(it.z / ITEM_CHUNK)}`;
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = []));
+    g.push(it);
+  }
+  for (const [key, list] of groups) {
+    const type = key.slice(0, key.indexOf('|'));
+    const mesh = new THREE.InstancedMesh(RESOURCES[type].geo, resMats[type], list.length);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     list.forEach((it, index) => {
       it.idx = index;
+      it.meshKey = key;
       itemDummy.position.set(it.x, it.baseY, it.z);
       itemDummy.rotation.set(0, it.rot, 0);
       itemDummy.scale.setScalar(1);
@@ -1919,28 +1926,41 @@ function initItemMeshes() {
       mesh.setMatrixAt(index, itemDummy.matrix);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
     itemMeshes.set(key, mesh);
     scene.add(mesh);
   }
 }
 
-function placeItemInstance(it, y = it.baseY, rotation = it.rot, scale = 1) {
-  const mesh = itemMeshes.get(it.type);
+function placeItemInstance(it, y = it.baseY, rotation = it.rot, scale = 1, flush = true) {
+  const mesh = itemMeshes.get(it.meshKey);
   if (!mesh || it.idx < 0) return;
   itemDummy.position.set(it.x, y, it.z);
   itemDummy.rotation.set(0, rotation, 0);
   itemDummy.scale.setScalar(scale);
   itemDummy.updateMatrix();
   mesh.setMatrixAt(it.idx, itemDummy.matrix);
-  mesh.instanceMatrix.needsUpdate = true;
+  if (flush) mesh.instanceMatrix.needsUpdate = true;
 }
 
-function updateItemInstances(t) {
+/* O balanço dos itens roda a 15 quadros por segundo e envia o buffer uma vez
+   por bloco, em vez de reenviar tudo a cada quadro */
+const itemTouched = new Set();
+let itemAnimTimer = 0;
+function updateItemInstances(t, dt) {
+  itemAnimTimer += dt;
+  if (itemAnimTimer < 0.066) return;
+  itemAnimTimer = 0;
+  itemTouched.clear();
   for (const it of items) {
     if (it.collected) continue;
-    const d = Math.hypot(it.x - state.pos.x, it.z - state.pos.z);
-    if (d > 110) continue;
-    placeItemInstance(it, it.baseY + Math.sin(t * 2.2 + it.phase) * 0.12, it.rot + t * 1.2, 1);
+    if (Math.abs(it.x - state.pos.x) > 110 || Math.abs(it.z - state.pos.z) > 110) continue;
+    placeItemInstance(it, it.baseY + Math.sin(t * 2.2 + it.phase) * 0.12, it.rot + t * 1.2, 1, false);
+    itemTouched.add(it.meshKey);
+  }
+  for (const key of itemTouched) {
+    const mesh = itemMeshes.get(key);
+    if (mesh) mesh.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -1956,7 +1976,6 @@ const treeNodes = [];
 const knights = [];
 const villageStreetList = [];
 const lamps = [];
-const lightingPools = [];
 /* Portas das casas: malha própria para poderem abrir */
 const doorSpots = [];
 const doorTween = [];
@@ -2890,9 +2909,6 @@ function makeHouse(x, z, ry, rnd, styleName = 'Tadeu', size = 'medium') {
   housePush('lava', unitBox, x, y, z, ry, iw * 0.15, 0.4 + 0.42, -id * 0.72, 0.55, 0.42, 0.2, 0, 0, 0, 1);
   housePush('interiorLamp', new THREE.SphereGeometry(0.17, 8, 6), x, y, z, ry, 0, 0.4 + h - 0.55, 0, 1, 1, 1, 0, 0, 0, 1);
   housePush('iron', new THREE.CylinderGeometry(0.02, 0.02, 0.3, 4), x, y, z, ry, 0, 0.4 + h - 0.32, 0, 1, 1, 1, 0, 0, 0, 1);
-  const dx = Math.sin(ry) * (d / 2 + 1.1);
-  const dz = Math.cos(ry) * (d / 2 + 1.1);
-  lightingPools.push({ x: x + dx, z: z + dz, y: terrainHeight(x + dx, z + dz) + 0.07, r: 5.2, strength: 0.8 });
   PROP_DETAIL = 0;
 
   villages.push({ x, z, ry, w, d, h, size });
@@ -3992,46 +4008,32 @@ function lampPost(x, z, rnd) {
   pushGeo('lampGlass', new THREE.BoxGeometry(0.34, 0.46, 0.34), x, y + 3.52, z, 1, 1, 0);
   pushGeo('iron', new THREE.ConeGeometry(0.3, 0.22, 4), x, y + 3.85, z, 1, 1, Math.PI / 4, 0, 0, 1);
   lamps.push({ x, z, y: y + 3.55 });
-  /* Círculo de luz no chão: aceso no mapa todo, sem custo de luz real */
-  lightingPools.push({ x, z, y: y + 0.09, r: 10.4, strength: 1 });
   obstacles.push({ x, z, r: 0.35 });
 }
 
-/* Desenha todos os brilhos de luz em um só objeto, com degradê suave */
-let lightPoolMat = null;
-function buildLightPools() {
-  if (!lightingPools.length) return;
-  const geo = new THREE.CircleGeometry(1, 16);
-  lightPoolMat = new THREE.MeshBasicMaterial({
-    map: glowTexGround,
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.5,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  });
-  const mesh = new THREE.InstancedMesh(geo, lightPoolMat, lightingPools.length);
-  const dummy = new THREE.Object3D();
-  const tint = new THREE.Color();
-  lightingPools.forEach((p, i) => {
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(-Math.PI / 2, 0, 0);
-    dummy.scale.set(p.r, p.r, p.r);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-    tint.setRGB(1, 0.52, 0.2).multiplyScalar(0.7 + p.strength * 0.45);
-    mesh.setColorAt(i, tint);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 2;
-  scene.add(mesh);
+/* Serra no horizonte: uma só malha, sem neblina, para o olho ler distância */
+let farRidge = null;
+let farRidgeMat = null;
+function buildFarRidge() {
+  const parts = [];
+  const R = 2300;
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * TAU + (i % 3) * 0.05;
+    const h = 240 + ((i * 37) % 11) * 36;
+    const w = 620 + ((i * 53) % 7) * 130;
+    const g = new THREE.ConeGeometry(w, h, 4, 1);
+    g.rotateY(a + 0.4);
+    g.translate(Math.cos(a) * R, h * 0.5 - 40, Math.sin(a) * R);
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((g) => g.dispose());
+  if (!merged) return;
+  farRidgeMat = new THREE.MeshBasicMaterial({ color: 0x3a4a6a, fog: false, side: THREE.DoubleSide });
+  farRidge = new THREE.Mesh(merged, farRidgeMat);
+  farRidge.frustumCulled = false;
+  farRidge.renderOrder = -1;
+  scene.add(farRidge);
 }
 
 /* Halo dos postes: um só objeto de pontos, barato e virado para a câmera */
@@ -4049,7 +4051,7 @@ function buildLampGlows() {
   lampGlowMat = new THREE.PointsMaterial({
     map: glowTexSoft,
     color: 0xffc98a,
-    size: 5.6,
+    size: 9.2,
     sizeAttenuation: true,
     transparent: true,
     opacity: 0.5,
@@ -4067,7 +4069,7 @@ function buildLampGlows() {
    A luz alcança LAMP_RANGE metros. Fora disso ela não chega em nada, então o
    resultado na tela é o mesmo de manter uma luz acesa em todos os postes do
    mapa, sem pagar por poste que está longe. */
-const LAMP_RANGE = 17;
+const LAMP_RANGE = 26;
 const LAMP_SLOTS = IS_TOUCH ? 8 : 14;
 const lampLights = [];
 function buildLampLights() {
@@ -4099,7 +4101,7 @@ function updateLampLights(nightAmount) {
     light.position.set(e.l.x, e.l.y - 0.25, e.l.z);
     /* some devagar perto do fim do alcance, para não piscar ao andar */
     const fade = THREE.MathUtils.clamp((LAMP_RANGE + 8 - e.d) / 10, 0, 1);
-    light.intensity = (1.5 + nightAmount * 16) * fade;
+    light.intensity = (2.1 + nightAmount * 23) * fade;
   }
 }
 
@@ -4290,9 +4292,9 @@ buildGrass();
 initItemMeshes();
 buildObstacleGrid();
 buildTreeGrid();
-buildLightPools();
 buildLampGlows();
 buildLampLights();
+buildFarRidge();
 buildDoors();
 
 await nextPaint();
@@ -5520,6 +5522,14 @@ let lampNightBoost = 1;
 let lampTimer = 0;
 let biomeTimer = 0;
 let lodTimer = 0;
+let frameParity = 0;
+/* Ritmo fixo: um limite de quadros deixa o jogo mais macio que o máximo instável */
+let fpsLimit = IS_TOUCH ? 30 : 60;
+try {
+  const lim = localStorage.getItem('sete-reinos-limite');
+  if (lim === '30' || lim === '60') fpsLimit = Number(lim);
+} catch {}
+let nextFrameAt = 0;
 
 /* Estado exposto para testes */
 window.__sete = {
@@ -5537,7 +5547,6 @@ window.__sete = {
     lampNear: lampLights.length
       ? { x: +lampLights[0].position.x.toFixed(1), z: +lampLights[0].position.z.toFixed(1), i: +lampLights[0].intensity.toFixed(2) }
       : null,
-    lightPools: lightingPools.length,
     doors: doorSpots.length,
     animals: animals.length,
     villages: villageCenters.length,
@@ -5595,6 +5604,9 @@ let clockTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
+  const nowMs = performance.now();
+  if (nowMs < nextFrameAt) return;
+  nextFrameAt = Math.max(nowMs, nextFrameAt + 1000 / fpsLimit);
   if (!mistApplied) {
     mistApplied = true;
     applyFogMist();
@@ -5630,7 +5642,7 @@ function animate() {
     g.mesh.userData.ring.rotation.z += dt * 0.3;
   }
 
-  updateItemInstances(t);
+  if (!state.paused) updateItemInstances(t, dt);
   for (const it of items) {
     if (it.collected) continue;
     if (state.active && Math.hypot(state.pos.x - it.x, state.pos.z - it.z) < collectRadius() * 0.85) {
@@ -5717,9 +5729,13 @@ function animate() {
     }
   }
 
-  updateNPCs(dt, t);
-  updateAnimals(dt, t);
-  updateKnights(dt, t);
+  /* Gente e bicho pensam em metade dos quadros: ninguém percebe e sobra CPU */
+  frameParity ^= 1;
+  if (frameParity === 0) {
+    updateNPCs(dt * 2, t);
+    updateAnimals(dt * 2, t);
+    updateKnights(dt * 2, t);
+  }
 
   /* Árvores cortadas voltam a dar madeira depois de um tempo */
   for (const n of treeCooldowns) {
@@ -5903,6 +5919,10 @@ function animate() {
     moon.position.set(state.pos.x - sunDir.x * 300, state.pos.y + 260, state.pos.z - sunDir.z * 300);
     /* Sombras em 5 atualizações por segundo: grande economia no celular */
     if (shadowsLive) renderer.shadowMap.needsUpdate = true;
+    if (farRidge) {
+      farRidge.position.set(state.pos.x, 0, state.pos.z);
+      farRidgeMat.color.copy(scene.fog.color).multiplyScalar(0.72);
+    }
   }
   const skyR = 6200;
   sunDisc.position.set(state.pos.x + sunDir.x * skyR, state.pos.y + sunDir.y * skyR, state.pos.z + sunDir.z * skyR);
@@ -5976,10 +5996,12 @@ function animate() {
     }
   }
 
-  /* Luz real dos postes/casas: bake visual (sem point lights) */
-  if (lightPoolMat) lightPoolMat.opacity = 0.22 + (1 - dayFactor) * 0.62;
-  if (lampGlowMat) lampGlowMat.opacity = 0.14 + (1 - dayFactor) * 0.66;
-  updateLampLights(nightAmount);
+  if (lampGlowMat) lampGlowMat.opacity = 0.16 + (1 - dayFactor) * 0.74;
+  lampTimer += dt;
+  if (lampTimer > 0.1) {
+    lampTimer = 0;
+    updateLampLights(nightAmount);
+  }
   updateDoors(dt);
 
   /* Nome do reino onde o jogador está */
@@ -6043,7 +6065,7 @@ function animate() {
   }
 
   mmTimer += dt;
-  if (mmTimer > 0.15) {
+  if (mmTimer > 0.45) {
     mmTimer = 0;
     drawMinimap();
   }
@@ -6201,7 +6223,7 @@ const subEl = document.getElementById('subScreen');
 const subTitleEl = document.getElementById('subTitle');
 const subBodyEl = document.getElementById('subBody');
 const fpsEl = document.getElementById('fps');
-const VERSION = '5.1';
+const VERSION = '5.2.0';
 
 function setLoad(pct, status) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
@@ -6223,12 +6245,15 @@ function hideSub() {
 const SETTINGS_HTML =
   '<div class="set-row"><span>Som</span><button id="setSom" type="button">Ligado</button></div>' +
   '<div class="set-row"><span>Mostrar FPS</span><button id="setFps" type="button">Ligado</button></div>' +
+  '<div class="set-row"><span>Limite de FPS</span><button id="setLimit" type="button">30</button></div>' +
   '<p>O jogo abre em primeira pessoa. Use o botão de visão para olhar em terceira pessoa.</p>' +
   '<p>No celular: direcional para andar, Salto para pular e arraste a tela para olhar. Perto de pessoas e árvores aparece o botão Falar/Coletar.</p>';
 
 function paintSettings() {
   const som = subBodyEl.querySelector('#setSom');
   const fpss = subBodyEl.querySelector('#setFps');
+  const lim = subBodyEl.querySelector('#setLimit');
+  if (lim) lim.textContent = String(fpsLimit);
   if (!som || !fpss) return;
   som.textContent = soundOn ? 'Ligado' : 'Desligado';
   som.classList.toggle('off', !soundOn);
@@ -6264,6 +6289,15 @@ function openSettings() {
     } catch {}
     paintSettings();
   });
+  const limitBtn = subBodyEl.querySelector('#setLimit');
+  if (limitBtn)
+    limitBtn.addEventListener('click', () => {
+      fpsLimit = fpsLimit === 30 ? 60 : 30;
+      try {
+        localStorage.setItem('sete-reinos-limite', String(fpsLimit));
+      } catch {}
+      paintSettings();
+    });
 }
 
 function openAbout() {
