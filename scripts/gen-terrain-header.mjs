@@ -1,6 +1,7 @@
 // Gera android/jni/terrain_consts.h a partir das mesmas constantes do jogo.
 import { writeFileSync, mkdirSync } from 'node:fs';
 
+const F = (v) => (String(v).includes('.') ? `${v}f` : `${v}.0f`);
 const SCALE_X = 54;
 const SCALE_Z = 54;
 const WORLD_GROW = SCALE_X / 36;
@@ -74,20 +75,20 @@ const PEAKS = [
 mkdirSync('android/jni', { recursive: true });
 
 let h = `#ifndef TERRAIN_CONSTS_H\n#define TERRAIN_CONSTS_H\n\n`;
-h += `#define SCALE_X ${SCALE_X}\n#define SCALE_Z ${SCALE_Z}\n#define WORLD_GROW ${WORLD_GROW}f\n`;
-h += `#define HFX ${2.4 / SCALE_X}f\n#define HFZ ${2.4 / SCALE_Z}f\n\n`;
+h += `#define SCALE_X ${SCALE_X}\n#define SCALE_Z ${SCALE_Z}\n#define WORLD_GROW ${F(WORLD_GROW)}\n`;
+h += `#define HFX ${F(2.4 / SCALE_X)}\n#define HFZ ${F(2.4 / SCALE_Z)}\n\n`;
 const CTAD = C('Tadeu');
-h += `#define PLAIN_X ${CTAD[0]}f\n#define PLAIN_Z ${CTAD[1]}f\n#define PLAIN_R 240.0f\n\n`;
+h += `#define PLAIN_X ${F(CTAD[0])}\n#define PLAIN_Z ${F(CTAD[1])}\n#define PLAIN_R 240.0f\n\n`;
 
 h += `static const int CONTINENT_N = ${CONTINENT.length};\n`;
 h += `static const float CONTINENT[${CONTINENT.length}][2] = {\n`;
-for (const [x, z] of CONTINENT) h += `  {${x}f, ${z}f},\n`;
+for (const [x, z] of CONTINENT) h += `  {${F(x)}, ${F(z)}},\n`;
 h += `};\n\n`;
 
 h += `static const int PEAKS_N = ${PEAKS.length};\n`;
 h += `typedef struct { float x, z, r, hh; } Peak;\n`;
 h += `static const Peak PEAKS[${PEAKS.length}] = {\n`;
-for (const p of PEAKS) h += `  {${p.x}f, ${p.z}f, ${p.r}f, ${p.h}f},\n`;
+for (const p of PEAKS) h += `  {${F(p.x)}, ${F(p.z)}, ${F(p.r)}, ${F(p.h)}},\n`;
 h += `};\n\n`;
 h += `#endif\n`;
 

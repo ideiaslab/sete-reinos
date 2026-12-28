@@ -46,7 +46,7 @@ if [ -n "$NDK" ] && [ -d "$NDK" ] && command -v cmake >/dev/null 2>&1; then
   rm -rf "$OUT/native" && mkdir -p "$OUT/native"
   cmake -S android -B "$OUT/native" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release >/dev/null
-  cmake --build "$OUT/native" --target setereinos 2>&1 | tail -5
+  cmake --build "$OUT/native" --target setereinos 2>&1 | tail -20
   mkdir -p "$OUT/lib/arm64-v8a"
   find "$OUT/native" -name 'libsetereinos.so' -exec cp {} "$OUT/lib/arm64-v8a/" \;
 fi
