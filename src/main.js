@@ -541,13 +541,13 @@ sun.position.set(40, 34, 22);
 sun.castShadow = true;
 /* Sombra nítida perto sem mapa gigante: 1024 no computador, 256 no celular */
 sun.shadow.mapSize.set(IS_TOUCH ? 256 : 1024, IS_TOUCH ? 256 : 1024);
-const sunShadowHalf = IS_TOUCH ? (IS_LOW_TIER ? 90 : 120) : 150;
+const sunShadowHalf = IS_TOUCH ? (IS_LOW_TIER ? 70 : 100) : 150;
 sun.shadow.camera.left = -sunShadowHalf;
 sun.shadow.camera.right = sunShadowHalf;
 sun.shadow.camera.top = sunShadowHalf;
 sun.shadow.camera.bottom = -sunShadowHalf;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = IS_TOUCH ? (IS_LOW_TIER ? 180 : 260) : 1300;
+sun.shadow.camera.far = IS_TOUCH ? (IS_LOW_TIER ? 140 : 220) : 1300;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.045;
 scene.add(sun);
@@ -1584,7 +1584,7 @@ function buildGrass() {
   parts.forEach((g) => g.dispose());
   if (!grassGeo) return;
   fillWhiteColor(grassGeo);
-  const grassDensity = IS_LOW_TIER ? 0.5 : 1;
+  const grassDensity = IS_LOW_TIER ? 0.35 : 1;
   for (const [, c] of grassChunks) {
     const n = Math.floor((c.items.length / 5) * grassDensity);
     const mesh = new THREE.InstancedMesh(grassGeo, bucketMats.tuft, n);
@@ -1786,9 +1786,9 @@ function makeSignature(shape, x, z, s, rnd) {
 
 /* Junta tudo em poucos objetos: menos desenho, mais velocidade no celular */
 const propChunkMeshes = [];
-let NEAR_LOD = IS_LOW_TIER ? 600 : (IS_TOUCH ? 720 : 720);
-let FAR_LOD = IS_LOW_TIER ? 1200 : (IS_TOUCH ? 1500 : 1500);
-let grassRange = IS_LOW_TIER ? 280 : (IS_TOUCH ? 400 : 400);
+let NEAR_LOD = IS_LOW_TIER ? 520 : (IS_TOUCH ? 640 : 720);
+let FAR_LOD = IS_LOW_TIER ? 1000 : (IS_TOUCH ? 1300 : 1500);
+let grassRange = IS_LOW_TIER ? 240 : (IS_TOUCH ? 360 : 400);
 
 /* Alguns formatos têm índice e outros não: iguala antes de juntar */
 function mergeProps(list) {
@@ -4105,7 +4105,7 @@ function buildLampGlows() {
    resultado na tela é o mesmo de manter uma luz acesa em todos os postes do
    mapa, sem pagar por poste que está longe. */
 const LAMP_RANGE = 34;
-const LAMP_SLOTS = IS_TOUCH ? (IS_LOW_TIER ? 6 : 8) : 14;
+const LAMP_SLOTS = IS_TOUCH ? (IS_LOW_TIER ? 4 : 8) : 14;
 const lampLights = [];
 function buildLampLights() {
   if (!lamps.length) return;
@@ -5580,9 +5580,11 @@ function applyPerfLevel() {
   if (perfLevel >= 1) {
     pixelCap = Math.min(pixelCap, IS_TOUCH ? 1 : 1.2);
     applyPixelRatio();
-    NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 620 : 900);
-    FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1200 : 1400);
-    grassRange = Math.min(grassRange, IS_TOUCH ? 320 : 360);
+    NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 560 : 820);
+    FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1100 : 1300);
+    grassRange = Math.min(grassRange, IS_TOUCH ? 280 : 340);
+    bloomAllowed = false;
+    bloomOn = false;
   }
   if (perfLevel >= 2) {
     shadowsLive = false;
@@ -6111,9 +6113,11 @@ function animate() {
       perfLevel = 1;
       pixelCap = Math.min(pixelCap, IS_TOUCH ? 1 : 1.2);
       applyPixelRatio();
-      NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 620 : 900);
-      FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1200 : 1400);
-      grassRange = Math.min(grassRange, IS_TOUCH ? 320 : 360);
+      NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 560 : 820);
+      FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1100 : 1300);
+      grassRange = Math.min(grassRange, IS_TOUCH ? 280 : 340);
+      bloomAllowed = false;
+      bloomOn = false;
       lodTimer = 1;
       try { localStorage.setItem('sete-reinos-perf', '1'); } catch {}
     } else if (perfReduced && perfLevel < 2 && fps < limit * 0.75) {
@@ -6292,7 +6296,7 @@ const subEl = document.getElementById('subScreen');
 const subTitleEl = document.getElementById('subTitle');
 const subBodyEl = document.getElementById('subBody');
 const fpsEl = document.getElementById('fps');
-const VERSION = '5.3.1';
+const VERSION = '5.3.2';
 
 function setLoad(pct, status) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
