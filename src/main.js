@@ -1309,7 +1309,7 @@ const bucketMats = {
   lampGlass: new THREE.MeshStandardMaterial({
     color: 0xffe6b8,
     emissive: 0xffb469,
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 4.6,
     roughness: 0.35,
   }),
   cloud: mat(0xf4f1ff, { flatShading: true, emissive: 0x2a2f55, emissiveIntensity: 0.2 }),
@@ -4104,7 +4104,7 @@ function buildLampGlows() {
    A luz alcança LAMP_RANGE metros. Fora disso ela não chega em nada, então o
    resultado na tela é o mesmo de manter uma luz acesa em todos os postes do
    mapa, sem pagar por poste que está longe. */
-const LAMP_RANGE = 26;
+const LAMP_RANGE = 34;
 const LAMP_SLOTS = IS_TOUCH ? (IS_LOW_TIER ? 6 : 8) : 14;
 const lampLights = [];
 function buildLampLights() {
@@ -4136,7 +4136,7 @@ function updateLampLights(nightAmount) {
     light.position.set(e.l.x, e.l.y - 0.25, e.l.z);
     /* some devagar perto do fim do alcance, para não piscar ao andar */
     const fade = THREE.MathUtils.clamp((LAMP_RANGE + 8 - e.d) / 10, 0, 1);
-    light.intensity = (2.1 + nightAmount * 23) * fade;
+    light.intensity = (2.4 + nightAmount * 24) * fade;
   }
 }
 
@@ -4327,7 +4327,7 @@ buildGrass();
 initItemMeshes();
 buildObstacleGrid();
 buildTreeGrid();
-buildLampGlows();
+/* discos dos postes removidos a pedido: só a luz real e a cabeça brilhante ficam */
 buildLampLights();
 buildFarRidge();
 buildDoors();
@@ -6292,7 +6292,7 @@ const subEl = document.getElementById('subScreen');
 const subTitleEl = document.getElementById('subTitle');
 const subBodyEl = document.getElementById('subBody');
 const fpsEl = document.getElementById('fps');
-const VERSION = '5.3.0';
+const VERSION = '5.3.1';
 
 function setLoad(pct, status) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
