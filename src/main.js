@@ -148,6 +148,39 @@ const GRAVITY = 24;
 const JUMP_V = 9.8;
 const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 document.documentElement.classList.toggle('touch', IS_TOUCH);
+
+/* ---------- Nível do aparelho (referência: perfis por RAM do Minecraft) ----------
+   No celular escolhe o perfil pela memória e pelos núcleos. No computador usa
+   sempre o perfil alto. O perfil fica guardado para não reavaliar toda vez. */
+let mobileTier = 'high';
+if (IS_TOUCH) {
+  try {
+    const saved = localStorage.getItem('sete-reinos-tier');
+    if (saved === 'low' || saved === 'mid' || saved === 'high') mobileTier = saved;
+    else {
+      const mem = navigator.deviceMemory || 4;
+      const cores = navigator.hardwareConcurrency || 4;
+      if (mem <= 3 || cores <= 4) mobileTier = 'low';
+      else if (mem <= 6 || cores <= 6) mobileTier = 'mid';
+      else mobileTier = 'high';
+      localStorage.setItem('sete-reinos-tier', mobileTier);
+    }
+  } catch {
+    mobileTier = 'mid';
+  }
+}
+const IS_LOW_TIER = IS_TOUCH && mobileTier === 'low';
+
+/* Teto de pixels por ponto: 1 no celular (sem borrar), até 1.5 no computador */
+let pixelCap = IS_TOUCH ? 1 : 1.5;
+try {
+  const n = localStorage.getItem('sete-reinos-nitidez');
+  if (n === '1' || n === '1.25' || n === '1.5') pixelCap = Number(n);
+} catch {}
+function applyPixelRatio() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelCap));
+  if (composer) composer.setPixelRatio(renderer.getPixelRatio());
+}
 const TOTAL_FRAGMENTS = REGIONS.length * 3;
 
 /* ---------- Utilidades ---------- */
@@ -426,7 +459,7 @@ function applyFogMist() {
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 16000);
 const renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1 : 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelCap));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = IS_TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -508,12 +541,13 @@ sun.position.set(40, 34, 22);
 sun.castShadow = true;
 /* Sombra nítida perto sem mapa gigante: 1024 no computador, 256 no celular */
 sun.shadow.mapSize.set(IS_TOUCH ? 256 : 1024, IS_TOUCH ? 256 : 1024);
-sun.shadow.camera.left = -150;
-sun.shadow.camera.right = 150;
-sun.shadow.camera.top = 150;
-sun.shadow.camera.bottom = -150;
+const sunShadowHalf = IS_TOUCH ? (IS_LOW_TIER ? 90 : 120) : 150;
+sun.shadow.camera.left = -sunShadowHalf;
+sun.shadow.camera.right = sunShadowHalf;
+sun.shadow.camera.top = sunShadowHalf;
+sun.shadow.camera.bottom = -sunShadowHalf;
 sun.shadow.camera.near = 1;
-sun.shadow.camera.far = 1300;
+sun.shadow.camera.far = IS_TOUCH ? (IS_LOW_TIER ? 180 : 260) : 1300;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.045;
 scene.add(sun);
@@ -649,7 +683,7 @@ function makeCanvasTexture(size, draw, repeatX = 1, repeatY = 1) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 2;
+  tex.anisotropy = IS_TOUCH ? 2 : 4;
   return tex;
 }
 
@@ -696,7 +730,7 @@ function makeNormalFromHeight(size, drawHeight, repeatX = 1, repeatY = 1) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 2;
+  tex.anisotropy = IS_TOUCH ? 2 : 4;
   return tex;
 }
 
@@ -1550,8 +1584,9 @@ function buildGrass() {
   parts.forEach((g) => g.dispose());
   if (!grassGeo) return;
   fillWhiteColor(grassGeo);
+  const grassDensity = IS_LOW_TIER ? 0.5 : 1;
   for (const [, c] of grassChunks) {
-    const n = c.items.length / 5;
+    const n = Math.floor((c.items.length / 5) * grassDensity);
     const mesh = new THREE.InstancedMesh(grassGeo, bucketMats.tuft, n);
     for (let i = 0; i < n; i++) {
       const o = i * 5;
@@ -1751,9 +1786,9 @@ function makeSignature(shape, x, z, s, rnd) {
 
 /* Junta tudo em poucos objetos: menos desenho, mais velocidade no celular */
 const propChunkMeshes = [];
-let NEAR_LOD = 720;
-let FAR_LOD = 1500;
-let grassRange = 400;
+let NEAR_LOD = IS_LOW_TIER ? 600 : (IS_TOUCH ? 720 : 720);
+let FAR_LOD = IS_LOW_TIER ? 1200 : (IS_TOUCH ? 1500 : 1500);
+let grassRange = IS_LOW_TIER ? 280 : (IS_TOUCH ? 400 : 400);
 
 /* Alguns formatos têm índice e outros não: iguala antes de juntar */
 function mergeProps(list) {
@@ -4070,7 +4105,7 @@ function buildLampGlows() {
    resultado na tela é o mesmo de manter uma luz acesa em todos os postes do
    mapa, sem pagar por poste que está longe. */
 const LAMP_RANGE = 26;
-const LAMP_SLOTS = IS_TOUCH ? 8 : 14;
+const LAMP_SLOTS = IS_TOUCH ? (IS_LOW_TIER ? 6 : 8) : 14;
 const lampLights = [];
 function buildLampLights() {
   if (!lamps.length) return;
@@ -5514,7 +5549,6 @@ let perfFrames = 0;
 let fpsTime = 0;
 let fpsFrames = 0;
 let perfReduced = false;
-let perfLevel = 0;
 let shadowsLive = true;
 let sunTimer = 0;
 let dayPhase = 0.35;
@@ -5529,6 +5563,34 @@ try {
   const lim = localStorage.getItem('sete-reinos-limite');
   if (lim === '30' || lim === '60') fpsLimit = Number(lim);
 } catch {}
+let qualityMode = 'auto';
+try {
+  const q = localStorage.getItem('sete-reinos-qualidade');
+  if (q === 'auto' || q === 'high' || q === 'low') qualityMode = q;
+} catch {}
+let perfLevel = 0;
+try {
+  const pl = localStorage.getItem('sete-reinos-perf');
+  if (pl === '1' || pl === '2') perfLevel = Number(pl);
+} catch {}
+if (perfLevel >= 1) perfReduced = true;
+function applyPerfLevel() {
+  if (qualityMode === 'high') { perfLevel = 0; perfReduced = false; }
+  if (qualityMode === 'low') { perfLevel = 2; perfReduced = true; }
+  if (perfLevel >= 1) {
+    pixelCap = Math.min(pixelCap, IS_TOUCH ? 1 : 1.2);
+    applyPixelRatio();
+    NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 620 : 900);
+    FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1200 : 1400);
+    grassRange = Math.min(grassRange, IS_TOUCH ? 320 : 360);
+  }
+  if (perfLevel >= 2) {
+    shadowsLive = false;
+    bloomAllowed = false;
+    bloomOn = false;
+  }
+}
+applyPerfLevel();
 let nextFrameAt = 0;
 
 /* Estado exposto para testes */
@@ -5956,7 +6018,7 @@ function animate() {
   lampNightBoost = 1.4 - dayFactor * 0.6;
   const nightAmount = 1 - dayFactor;
   /* Névoa baixa: mais densa à noite e de madrugada, quase nada ao meio-dia */
-  fogMistUniform.value = 0.00035 + 0.0009 * nightAmount;
+  fogMistUniform.value = (IS_LOW_TIER ? 0.00045 : 0.00035) + 0.0009 * nightAmount;
   /* Bloom: entra quando as luzes acesas dominam a cena */
   bloomOn = bloomAllowed && nightAmount > 0.12;
   if (bloomPass) {
@@ -6040,25 +6102,32 @@ function animate() {
 
   perfTime += dt;
   perfFrames++;
-  if (perfTime > 2.5) {
+  if (perfTime > 4 && qualityMode === 'auto') {
     const fps = perfFrames / perfTime;
-    /* Qualidade cai em degraus: tela, alcance dos enfeites e sombras */
-    if (!perfReduced && fps < 46) {
+    const limit = fpsLimit;
+    /* Queda automática: só age se o FPS ficar bem abaixo do limite por tempo */
+    if (!perfReduced && fps < limit * 0.82) {
       perfReduced = true;
       perfLevel = 1;
-      /* Nunca abaixo de 1: resolução menor que a tela deixa o jogo embaçado */
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1 : 1.2));
-      /* Visibilidade mantida: não reduzir FAR_LOD/grassRange */
+      pixelCap = Math.min(pixelCap, IS_TOUCH ? 1 : 1.2);
+      applyPixelRatio();
+      NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 620 : 900);
+      FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1200 : 1400);
+      grassRange = Math.min(grassRange, IS_TOUCH ? 320 : 360);
       lodTimer = 1;
-    } else if (perfReduced && fps < 42 && perfLevel < 2) {
+      try { localStorage.setItem('sete-reinos-perf', '1'); } catch {}
+    } else if (perfReduced && perfLevel < 2 && fps < limit * 0.75) {
       perfLevel = 2;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+      pixelCap = Math.min(pixelCap, 1);
+      applyPixelRatio();
       shadowsLive = false;
-      /* Se ainda trava, desliga o bloom: o jogo fica igual, só sem o brilho */
       bloomAllowed = false;
       bloomOn = false;
-      if (composer) composer.setPixelRatio(renderer.getPixelRatio());
+      NEAR_LOD = Math.min(NEAR_LOD, IS_TOUCH ? 520 : 800);
+      FAR_LOD = Math.min(FAR_LOD, IS_TOUCH ? 1000 : 1200);
+      grassRange = Math.min(grassRange, IS_TOUCH ? 260 : 320);
       lodTimer = 1;
+      try { localStorage.setItem('sete-reinos-perf', '2'); } catch {}
     }
     perfTime = 0;
     perfFrames = 0;
@@ -6223,7 +6292,7 @@ const subEl = document.getElementById('subScreen');
 const subTitleEl = document.getElementById('subTitle');
 const subBodyEl = document.getElementById('subBody');
 const fpsEl = document.getElementById('fps');
-const VERSION = '5.2.0';
+const VERSION = '5.3.0';
 
 function setLoad(pct, status) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
@@ -6246,6 +6315,8 @@ const SETTINGS_HTML =
   '<div class="set-row"><span>Som</span><button id="setSom" type="button">Ligado</button></div>' +
   '<div class="set-row"><span>Mostrar FPS</span><button id="setFps" type="button">Ligado</button></div>' +
   '<div class="set-row"><span>Limite de FPS</span><button id="setLimit" type="button">30</button></div>' +
+  '<div class="set-row"><span>Nitidez</span><button id="setSharp" type="button">1</button></div>' +
+  '<div class="set-row"><span>Qualidade</span><button id="setQual" type="button">Auto</button></div>' +
   '<p>O jogo abre em primeira pessoa. Use o botão de visão para olhar em terceira pessoa.</p>' +
   '<p>No celular: direcional para andar, Salto para pular e arraste a tela para olhar. Perto de pessoas e árvores aparece o botão Falar/Coletar.</p>';
 
@@ -6253,7 +6324,11 @@ function paintSettings() {
   const som = subBodyEl.querySelector('#setSom');
   const fpss = subBodyEl.querySelector('#setFps');
   const lim = subBodyEl.querySelector('#setLimit');
+  const shp = subBodyEl.querySelector('#setSharp');
+  const qua = subBodyEl.querySelector('#setQual');
   if (lim) lim.textContent = String(fpsLimit);
+  if (shp) shp.textContent = String(pixelCap);
+  if (qua) qua.textContent = qualityMode === 'auto' ? 'Auto' : qualityMode === 'high' ? 'Alta' : 'Baixa';
   if (!som || !fpss) return;
   som.textContent = soundOn ? 'Ligado' : 'Desligado';
   som.classList.toggle('off', !soundOn);
@@ -6297,6 +6372,29 @@ function openSettings() {
         localStorage.setItem('sete-reinos-limite', String(fpsLimit));
       } catch {}
       paintSettings();
+    });
+  const sharpBtn = subBodyEl.querySelector('#setSharp');
+  if (sharpBtn)
+    sharpBtn.addEventListener('click', () => {
+      const opts = IS_TOUCH ? [1, 1.25, 1.5] : [1, 1.5];
+      const i = opts.indexOf(pixelCap);
+      pixelCap = opts[(i + 1) % opts.length];
+      try {
+        localStorage.setItem('sete-reinos-nitidez', String(pixelCap));
+      } catch {}
+      applyPixelRatio();
+      paintSettings();
+    });
+  const qualBtn = subBodyEl.querySelector('#setQual');
+  if (qualBtn)
+    qualBtn.addEventListener('click', () => {
+      qualityMode = qualityMode === 'auto' ? 'high' : qualityMode === 'high' ? 'low' : 'auto';
+      try {
+        localStorage.setItem('sete-reinos-qualidade', qualityMode);
+      } catch {}
+      /* Limpa o nível salvo ao trocar de modo */
+      try { localStorage.removeItem('sete-reinos-perf'); } catch {}
+      location.reload();
     });
 }
 
