@@ -48,14 +48,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: bash scripts/build-apk-ci.sh
 
-      - name: Anexar o APK na versão v5.1.0
+      - name: Anexar o APK na versão v5.1.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.1.0
-          name: Sete Reinos 5.1.0
-          files: build/SeteReinos-v5.1.0.apk
+          tag_name: v5.1.1
+          name: Sete Reinos 5.1.1
+          files: build/SeteReinos-v5.1.1.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SeteReinos-v5.1.0.apk
-          path: build/SeteReinos-v5.1.0.apk
+          name: SeteReinos-v5.1.1.apk
+          path: build/SeteReinos-v5.1.1.apk
