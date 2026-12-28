@@ -52,7 +52,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v5.1.0
-          name: Sete Reinos 5.0.0
+          name: Sete Reinos 5.1.0
           files: build/SeteReinos-v5.1.0.apk
 
       - uses: actions/upload-artifact@v4
