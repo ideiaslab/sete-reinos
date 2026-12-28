@@ -11,7 +11,7 @@ export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 
 OUT="$ROOT/build/android"
-APK_NAME="SeteReinos-v4.9.0.apk"
+APK_NAME="SeteReinos-v4.9.1.apk"
 
 cd "$ROOT"
 echo "1/6 build do site"
@@ -43,13 +43,16 @@ cp -r android/assets "$OUT/assets"
 
 echo "6/6 assinatura"
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-KS="$ROOT/build/freebuff-release.keystore"
+KS="${ANDROID_KEYSTORE:-$ROOT/build/freebuff-release.keystore}"
+KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-setereinos}"
+KS_ALIAS="${ANDROID_KEY_ALIAS:-setereinos}"
 if [ ! -f "$KS" ]; then
-  keytool -genkeypair -keystore "$KS" -storepass setereinos -keypass setereinos \
-    -alias setereinos -keyalg RSA -keysize 2048 -validity 10000 \
+  keytool -genkeypair -keystore "$KS" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+    -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Sete Reinos, O=ideiaslab, C=BR" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:setereinos --key-pass pass:setereinos \
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KS_ALIAS" \
+  --ks-pass pass:"$KS_PASS" --key-pass pass:"$KS_PASS" \
   --out "$ROOT/build/$APK_NAME" "$OUT/aligned.apk"
 "$BT/apksigner" verify --print-certs "$ROOT/build/$APK_NAME" | head -3
 ls -lh "$ROOT/build/$APK_NAME"
