@@ -7,6 +7,20 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 
 /* =========================================================
+   Abertura: tela de carregamento, menu e carregamento do mundo
+   O mundo é montado em passos, com pausas para a tela pintar.
+   ========================================================= */
+async function bootGame() {
+  const bootTextEl = document.getElementById('bootText');
+  const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const bootStatus = (text) => {
+    if (bootTextEl) bootTextEl.textContent = text;
+  };
+  bootStatus('Lendo o mundo…');
+  await nextPaint();
+
+
+/* =========================================================
    Mapa do continente (modelo do desenho)
    Coordenadas base: x = leste/oeste, z = norte(-)/sul(+)
    O mundo é desenhado na escala base e depois multiplicado.
@@ -1240,6 +1254,9 @@ function seaZoneAt(x, z) {
   return SEA_ZONES[0];
 }
 
+await nextPaint();
+bootStatus('Montando os enfeites dos reinos…');
+
 /* ---------- Enfeites: árvores, pedregais e marcas de cada reino ---------- */
 const bucketMats = {
   trunk: mat(0x5b3a21, { map: texBark }),
@@ -1806,6 +1823,9 @@ function updatePropLOD() {
     g.mesh.visible = Math.hypot(g.x - px, g.z - pz) < grassRange;
   }
 }
+
+await nextPaint();
+bootStatus('Acendendo os guardiões…');
 
 /* ---------- Guardião de cada reino ---------- */
 function createGuardian(color) {
@@ -3481,6 +3501,9 @@ function updateAnimals(dt, t) {
   }
 }
 
+await nextPaint();
+bootStatus('Construindo vilas e capitais…');
+
 /* ---------- Vilarejos: grande, médio e pequeno em cada reino ---------- */
 const VILLAGE_KINDS = [
   { kind: 'large', label: 'Grande Vilarejo', houses: 18, radius: 27, npcs: 14, structures: 30, animals: 9 },
@@ -4272,6 +4295,9 @@ buildLampGlows();
 buildLampLights();
 buildDoors();
 
+await nextPaint();
+bootStatus('Preparando o viajante…');
+
 /* ---------- Jogador ---------- */
 const player = new THREE.Group();
 const rig = new THREE.Group();
@@ -4481,7 +4507,6 @@ const countFragEl = document.getElementById('count2');
 const countGuardEl = document.getElementById('count3');
 const winEl = document.getElementById('win');
 const winTextEl = document.getElementById('winText');
-const introEl = document.getElementById('intro');
 const promptEl = document.getElementById('prompt');
 const talkBtn = document.getElementById('talk');
 const arrowEl = document.getElementById('arrow');
@@ -4512,15 +4537,6 @@ function lockLandscape() {
 
 lockLandscape();
 
-document.getElementById('startBtn').addEventListener('click', () => {
-  lockLandscape();
-  introEl.classList.add('hidden');
-  camYaw = 0;
-  camHeight = 7;
-  camDist = 15;
-  ensureAudio();
-  state.active = true;
-});
 document.getElementById('againBtn').addEventListener('click', () => location.reload());
 
 /* ---------- Inventário e artesanato ---------- */
@@ -5061,6 +5077,9 @@ talkBtn.addEventListener('click', (e) => {
   else if (nearDoor) toggleDoor(nearDoor);
 });
 
+await nextPaint();
+bootStatus('Desenhando o mapa…');
+
 /* ---------- Minimapa ---------- */
 const mm = document.getElementById('minimap');
 const MM_W = 512;
@@ -5368,6 +5387,7 @@ let footTimer = 0;
 let lastRealmSound = '';
 
 function ensureAudio() {
+  if (!soundOn) return;
   if (audioCtx) return;
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -5488,6 +5508,9 @@ let nearTree = null;
 /* Se o aparelho for fraco, baixa a qualidade para o jogo não travar */
 let perfTime = 0;
 let perfFrames = 0;
+/* FPS mostrado no canto do mapa */
+let fpsTime = 0;
+let fpsFrames = 0;
 let perfReduced = false;
 let perfLevel = 0;
 let shadowsLive = true;
@@ -5979,6 +6002,20 @@ function animate() {
     }
   }
 
+  fpsTime += dt;
+  fpsFrames++;
+  if (fpsTime > 0.5) {
+    const f = fpsFrames / fpsTime;
+    if (fpsEl) {
+      const show = showFps && state.active && !state.finished;
+      fpsEl.style.display = show ? 'block' : 'none';
+      if (show) fpsEl.textContent = `${Math.round(f)} FPS`;
+      fpsEl.style.color = f >= 50 ? '#a6f2bd' : f >= 30 ? '#ffd76a' : '#ff9d9d';
+    }
+    fpsTime = 0;
+    fpsFrames = 0;
+  }
+
   perfTime += dt;
   perfFrames++;
   if (perfTime > 2.5) {
@@ -6018,6 +6055,9 @@ function animate() {
     renderer.render(scene, camera);
   }
 }
+
+await nextPaint();
+bootStatus('Quase pronto…');
 
 /* ---------- Salvar / carregar progresso ---------- */
 function saveProgress() {
@@ -6140,4 +6180,297 @@ refreshCraft();
 refreshTool();
 if (coinCountEl) coinCountEl.textContent = String(wallet.coins);
 
-animate();
+/* ---------- Preferências do jogador ---------- */
+let soundOn = true;
+let showFps = true;
+try {
+  soundOn = localStorage.getItem('sete-reinos-som') !== '0';
+  showFps = localStorage.getItem('sete-reinos-fps') !== '0';
+} catch {
+  /* navegador sem armazenamento */
+}
+
+/* ---------- Telas: menu, carregamento, configurações e sobre ---------- */
+const bootEl = document.getElementById('bootScreen');
+const menuEl = document.getElementById('mainMenu');
+const loadEl = document.getElementById('loadingScreen');
+const loadFillEl = document.getElementById('loadFill');
+const loadPercentEl = document.getElementById('loadPercent');
+const loadStatusEl = document.getElementById('loadStatus');
+const subEl = document.getElementById('subScreen');
+const subTitleEl = document.getElementById('subTitle');
+const subBodyEl = document.getElementById('subBody');
+const fpsEl = document.getElementById('fps');
+const VERSION = '5.1';
+
+function setLoad(pct, status) {
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  if (loadFillEl) loadFillEl.style.width = `${p}%`;
+  if (loadPercentEl) loadPercentEl.textContent = `${p}%`;
+  if (status && loadStatusEl && loadStatusEl.textContent !== status) loadStatusEl.textContent = status;
+}
+
+function showSub(title, html) {
+  subTitleEl.textContent = title;
+  subBodyEl.innerHTML = html;
+  subEl.classList.remove('hidden');
+}
+
+function hideSub() {
+  subEl.classList.add('hidden');
+}
+
+const SETTINGS_HTML =
+  '<div class="set-row"><span>Som</span><button id="setSom" type="button">Ligado</button></div>' +
+  '<div class="set-row"><span>Mostrar FPS</span><button id="setFps" type="button">Ligado</button></div>' +
+  '<p>O jogo abre em primeira pessoa. Use o botão de visão para olhar em terceira pessoa.</p>' +
+  '<p>No celular: direcional para andar, Salto para pular e arraste a tela para olhar. Perto de pessoas e árvores aparece o botão Falar/Coletar.</p>';
+
+function paintSettings() {
+  const som = subBodyEl.querySelector('#setSom');
+  const fpss = subBodyEl.querySelector('#setFps');
+  if (!som || !fpss) return;
+  som.textContent = soundOn ? 'Ligado' : 'Desligado';
+  som.classList.toggle('off', !soundOn);
+  fpss.textContent = showFps ? 'Ligado' : 'Desligado';
+  fpss.classList.toggle('off', !showFps);
+}
+
+function openSettings() {
+  showSub('Configurações', SETTINGS_HTML);
+  paintSettings();
+  subBodyEl.querySelector('#setSom').addEventListener('click', () => {
+    soundOn = !soundOn;
+    try {
+      localStorage.setItem('sete-reinos-som', soundOn ? '1' : '0');
+    } catch {}
+    if (!soundOn) {
+      try {
+        if (windNode) windNode.gain.gain.value = 0;
+        if (ambientOsc) ambientOsc.stop();
+        ambientOsc = null;
+      } catch {}
+      lastRealmSound = '';
+    } else {
+      ensureAudio();
+      if (windNode) windNode.gain.gain.value = 0.05;
+    }
+    paintSettings();
+  });
+  subBodyEl.querySelector('#setFps').addEventListener('click', () => {
+    showFps = !showFps;
+    try {
+      localStorage.setItem('sete-reinos-fps', showFps ? '1' : '0');
+    } catch {}
+    paintSettings();
+  });
+}
+
+function openAbout() {
+  showSub(
+    'Sobre',
+    '<p><b>Sete Reinos</b> é um jogo 3D de aventura. Você viaja por sete reinos, recolhe cristais,' +
+      ' conversa com os guardiões e junta os fragmentos escondidos no continente.</p>' +
+      '<p>Cada reino tem vilas com ruas, uma capital com castelo e cavaleiros, uma loja e animais selvagens.' +
+      ' No sul de Taracha fica uma selva de árvores altas.</p>' +
+      `<p>Versão ${VERSION} · feito por <b>ideiaslab</b><br />` +
+      '<a href="https://www.ideiaslab.com.br" target="_blank" rel="noopener">ideiaslab.com.br</a></p>' +
+      '<p>O progresso é salvo no aparelho. Atualizar o jogo por cima mantém o save.</p>'
+  );
+}
+
+function quitGame() {
+  try {
+    if (window.SeteReinosApp && typeof window.SeteReinosApp.sair === 'function') {
+      window.SeteReinosApp.sair();
+      return;
+    }
+  } catch {}
+  try {
+    window.close();
+  } catch {}
+  setTimeout(() => {
+    showSub(
+      'Sair do Jogo',
+      '<p>O navegador não deixa o jogo fechar a própria aba. Feche a aba para sair.</p>' +
+        '<p>No celular, use o botão Voltar do aparelho.</p>' +
+        '<p><b>Até logo!</b></p>'
+    );
+  }, 400);
+}
+
+/* ---------- Pré-carga: deixa o continente pronto antes de jogar ---------- */
+function warmView(x, z, yaw) {
+  state.pos.set(x, terrainHeight(x, z) + 1.2, z);
+  updatePropLOD();
+  const eye = state.pos.y + 1.6;
+  camera.position.set(x, eye, z);
+  camera.lookAt(x - Math.sin(yaw) * 8, eye - 0.5, z - Math.cos(yaw) * 8);
+  camera.updateMatrixWorld(true);
+  renderer.shadowMap.needsUpdate = true;
+  if (composer && bloomOn) composer.render();
+  else renderer.render(scene, camera);
+}
+
+async function preloadContinente() {
+  const startPos = state.pos.clone();
+  const startPhase = dayPhase;
+  const villas = villageCenters.slice();
+  const passos = [
+    [
+      'Preparando a névoa',
+      () => {
+        mistApplied = true;
+        applyFogMist();
+      },
+    ],
+    [
+      'Compilando os materiais',
+      () => {
+        camera.position.set(startPos.x, startPos.y + 1.6, startPos.z);
+        camera.lookAt(startPos.x, startPos.y + 1.6, startPos.z - 10);
+        renderer.compile(scene, camera);
+      },
+    ],
+    [
+      'Carregando o terreno',
+      () => {
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * TAU;
+          warmView(startPos.x + Math.cos(a) * 120, startPos.z + Math.sin(a) * 120, a + Math.PI);
+        }
+      },
+    ],
+    [
+      'Carregando as vilas',
+      () => {
+        for (const v of villas) warmView(v.x + 26, v.z + 26, Math.PI * 0.75);
+      },
+    ],
+    [
+      'Carregando os reinos',
+      () => {
+        for (const k of kingdoms) warmView(k.x + 18, k.z + 18, Math.PI * 0.75);
+      },
+    ],
+    [
+      'Carregando a selva',
+      () => {
+        warmView(JUNGLE.x, JUNGLE.z + JUNGLE.r * 0.5, Math.PI);
+      },
+    ],
+    [
+      'Acordando os animais',
+      () => {
+        for (let i = 0; i < 4; i++) {
+          updateAnimals(0.05, i * 0.7);
+          updateKnights(0.05, i * 0.7);
+          updateNPCs(0.05, i * 0.7);
+        }
+      },
+    ],
+    [
+      'Preparando as sombras',
+      () => {
+        renderer.shadowMap.needsUpdate = true;
+        warmView(startPos.x, startPos.z, camYaw);
+      },
+    ],
+    [
+      'Preparando o brilho da noite',
+      () => {
+        dayPhase = 0.86;
+        bloomOn = true;
+        buildComposer();
+        if (villas[0]) warmView(villas[0].x + 20, villas[0].z + 20, Math.PI * 0.75);
+        else warmView(startPos.x, startPos.z, camYaw);
+      },
+    ],
+    [
+      'Desenhando o mapa',
+      () => {
+        mapMode = 'reinos';
+        drawMinimap();
+        mapMode = 'biomas';
+        drawMinimap();
+        mapMode = 'reinos';
+        if (mapModeBtn) mapModeBtn.textContent = 'Mapa: Reinos';
+      },
+    ],
+    [
+      'Voltando para o ponto de partida',
+      () => {
+        dayPhase = startPhase;
+        state.pos.copy(startPos);
+        state.vy = 0;
+        state.onGround = true;
+        warmView(startPos.x, startPos.z, camYaw);
+      },
+    ],
+  ];
+
+  for (let i = 0; i < passos.length; i++) {
+    setLoad((i / passos.length) * 97, `${passos[i][0]}…`);
+    await nextPaint();
+    try {
+      passos[i][1]();
+    } catch (e) {
+      console.warn('pré-carga:', passos[i][0], e);
+    }
+    await nextPaint();
+  }
+  setLoad(100, 'Pronto');
+  await nextPaint();
+
+  state.pos.copy(startPos);
+  state.vy = 0;
+  state.onGround = true;
+  dayPhase = startPhase;
+  bloomOn = false;
+  camYaw = 0;
+  camHeight = 7;
+  camDist = 15;
+  state.active = true;
+  loadEl.classList.add('hidden');
+  document.body.classList.remove('booting');
+  lockLandscape();
+  animate();
+}
+
+let gameStarted = false;
+
+function startGame() {
+  if (gameStarted) return;
+  gameStarted = true;
+  hideSub();
+  ensureAudio();
+  lockLandscape();
+  menuEl.classList.add('hidden');
+  loadEl.classList.remove('hidden');
+  setLoad(0, 'Preparando…');
+  preloadContinente().catch((e) => {
+    console.warn('pré-carga falhou', e);
+    loadEl.classList.add('hidden');
+    document.body.classList.remove('booting');
+    state.active = true;
+    animate();
+  });
+}
+
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('settingsBtn').addEventListener('click', openSettings);
+document.getElementById('aboutBtn').addEventListener('click', openAbout);
+document.getElementById('quitBtn').addEventListener('click', quitGame);
+document.getElementById('subClose').addEventListener('click', hideSub);
+if (fpsEl) fpsEl.style.display = 'none';
+
+/* O mundo está montado: troca a tela de abertura pelo menu */
+bootEl.classList.add('hidden');
+menuEl.classList.remove('hidden');
+}
+
+bootGame().catch((e) => {
+  console.error('falha ao iniciar o jogo', e);
+  const t = document.getElementById('bootText');
+  if (t) t.textContent = 'Não consegui iniciar o jogo. Abra de novo.';
+});

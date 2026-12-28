@@ -16,6 +16,7 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
     s.setTextZoom(100);
 
     web.setWebChromeClient(new WebChromeClient());
+    web.addJavascriptInterface(new JogoBridge(), "SeteReinosApp");
     web.clearCache(true);
     web.loadUrl("file:///android_asset/index.html");
 
@@ -60,6 +62,20 @@ public class MainActivity extends Activity {
     hideSystemUi();
 
     fixGameCategory();
+  }
+
+  // Menu do jogo: o botão "Sair do Jogo" fecha o aplicativo.
+  public class JogoBridge {
+    @JavascriptInterface
+    public void sair() {
+      runOnUiThread(
+          new Runnable() {
+            @Override
+            public void run() {
+              finishAffinity();
+            }
+          });
+    }
   }
 
   // O Samsung só liga o Game Booster quando a categoria gravada no sistema é "jogo".

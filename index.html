@@ -12,8 +12,342 @@
     <meta name="full-screen" content="yes" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
     <title>Sete Reinos — Jogo 3D</title>
+    <style>
+      /* Telas de abertura, menu e carregamento: CSS aqui para aparecer antes do resto do jogo */
+      #bootScreen,
+      #mainMenu,
+      #loadingScreen,
+      #subScreen {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #f5f8ff;
+        font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+        overflow: hidden;
+      }
+      .hidden {
+        display: none !important;
+      }
+      /* ---------- Tela 1: carregamento estilo Windows 11 ---------- */
+      #bootScreen {
+        background: radial-gradient(120% 90% at 50% 38%, #123a66 0%, #0a1c38 42%, #030812 100%);
+      }
+      #bootLogo {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: clamp(30px, 6vw, 58px);
+        font-weight: 300;
+        letter-spacing: 0.06em;
+        animation: bootIn 0.7s ease-out both;
+      }
+      #bootLogo b {
+        font-weight: 700;
+        color: #7cc8ff;
+      }
+      #bootSpinner {
+        margin-top: 46px;
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        animation: bootIn 0.9s 0.15s ease-out both;
+      }
+      .win-ring {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, rgba(124, 200, 255, 0) 0deg, rgba(124, 200, 255, 0.15) 120deg, #7cc8ff 330deg, rgba(124, 200, 255, 0) 360deg);
+        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+        mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+        animation: spin 1.15s linear infinite;
+      }
+      #bootText {
+        margin-top: 26px;
+        font-size: 14px;
+        letter-spacing: 0.03em;
+        color: #b9cbe4;
+        min-height: 20px;
+      }
+      #bootFoot {
+        position: absolute;
+        left: 22px;
+        bottom: calc(16px + env(safe-area-inset-bottom));
+        font-size: 12px;
+        color: #8fa3bf;
+        letter-spacing: 0.04em;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes bootIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      /* ---------- Tela 2: menu inicial ---------- */
+      #mainMenu {
+        background: radial-gradient(120% 100% at 50% 0%, #17406f 0%, #0b1f3d 45%, #040a16 100%);
+        justify-content: space-between;
+        padding: calc(22px + env(safe-area-inset-top)) 24px calc(18px + env(safe-area-inset-bottom));
+      }
+      #mainMenu::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(60% 45% at 50% 30%, rgba(124, 200, 255, 0.16), transparent 70%),
+          radial-gradient(40% 30% at 15% 90%, rgba(52, 211, 153, 0.12), transparent 70%),
+          radial-gradient(40% 30% at 88% 82%, rgba(245, 214, 123, 0.1), transparent 70%);
+        pointer-events: none;
+      }
+      #mainMenu > * {
+        position: relative;
+      }
+      #menuHead {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        margin-top: 2vh;
+      }
+      #menuTitle {
+        font-size: clamp(34px, 7vw, 70px);
+        font-weight: 300;
+        letter-spacing: 0.08em;
+        text-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+      }
+      #menuTitle b {
+        font-weight: 700;
+        color: #7cc8ff;
+      }
+      #menuSub {
+        font-size: clamp(11px, 1.6vw, 15px);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #a9c3e2;
+      }
+      #menuBtns {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        width: min(320px, 78vw);
+      }
+      .menu-btn {
+        width: 100%;
+        padding: 13px 18px;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #eef6ff;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 9px;
+        backdrop-filter: blur(14px);
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+        touch-action: manipulation;
+      }
+      .menu-btn:hover,
+      .menu-btn:focus-visible {
+        background: rgba(255, 255, 255, 0.16);
+        border-color: rgba(124, 200, 255, 0.55);
+      }
+      .menu-btn:active {
+        transform: scale(0.985);
+      }
+      .menu-btn.primary {
+        background: linear-gradient(180deg, #2f9be0 0%, #1c76bd 100%);
+        border-color: rgba(160, 220, 255, 0.6);
+        box-shadow: 0 8px 24px rgba(18, 86, 144, 0.5);
+      }
+      .menu-btn.primary:hover,
+      .menu-btn.primary:focus-visible {
+        background: linear-gradient(180deg, #43a9ea 0%, #2484cd 100%);
+      }
+      .menu-btn.danger:hover,
+      .menu-btn.danger:focus-visible {
+        border-color: rgba(255, 140, 140, 0.6);
+        background: rgba(255, 90, 90, 0.18);
+      }
+      #menuFoot {
+        align-self: flex-end;
+        text-align: right;
+        font-size: 12px;
+        color: #9fb6d3;
+        line-height: 1.5;
+      }
+      #menuFoot a {
+        color: #7cc8ff;
+        font-weight: 600;
+        text-decoration: none;
+        border-bottom: 1px solid rgba(124, 200, 255, 0.45);
+      }
+      /* ---------- Tela 3: carregando o continente ---------- */
+      #loadingScreen {
+        background: radial-gradient(120% 90% at 50% 40%, #123a66 0%, #0a1c38 45%, #030812 100%);
+        gap: 18px;
+      }
+      #loadTitle {
+        font-size: clamp(20px, 3.6vw, 30px);
+        font-weight: 300;
+        letter-spacing: 0.05em;
+      }
+      #loadTitle b {
+        font-weight: 700;
+        color: #7cc8ff;
+      }
+      #loadTrack {
+        position: relative;
+        width: min(520px, 74vw);
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+      }
+      #loadFill {
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #1c8ad6 0%, #7cc8ff 100%);
+        box-shadow: 0 0 18px rgba(124, 200, 255, 0.65);
+        transition: width 0.12s linear;
+      }
+      #loadInfo {
+        width: min(520px, 74vw);
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+        color: #b9cbe4;
+      }
+      #loadPercent {
+        font-weight: 700;
+        color: #eaf5ff;
+        font-variant-numeric: tabular-nums;
+      }
+      /* ---------- Painéis (Configurações / Sobre / Sair) ---------- */
+      #subScreen {
+        background: rgba(3, 8, 18, 0.72);
+        backdrop-filter: blur(8px);
+        z-index: 45;
+      }
+      #subCard {
+        width: min(460px, 86vw);
+        max-height: 86vh;
+        overflow: auto;
+        padding: 22px 22px 18px;
+        border-radius: 14px;
+        background: rgba(16, 30, 56, 0.92);
+        border: 1px solid rgba(160, 190, 255, 0.28);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      #subCard h2 {
+        font-size: 21px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      #subBody {
+        font-size: 14px;
+        line-height: 1.55;
+        color: #d6e2f4;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #subBody p a {
+        color: #7cc8ff;
+      }
+      .set-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .set-row span {
+        font-weight: 600;
+      }
+      .set-row button {
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        color: #eef6ff;
+        padding: 7px 16px;
+        min-width: 84px;
+        border-radius: 8px;
+        background: rgba(124, 200, 255, 0.22);
+        border: 1px solid rgba(124, 200, 255, 0.5);
+        cursor: pointer;
+      }
+      .set-row button.off {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.18);
+        color: #a9bcd4;
+      }
+      #subClose {
+        margin-top: 4px;
+      }
+      @media (orientation: landscape) and (max-height: 520px) {
+        #mainMenu {
+          padding-top: calc(10px + env(safe-area-inset-top));
+          padding-bottom: calc(8px + env(safe-area-inset-bottom));
+        }
+        #menuHead {
+          margin-top: 0;
+          gap: 2px;
+        }
+        #menuTitle {
+          font-size: clamp(26px, 6vw, 44px);
+        }
+        #menuBtns {
+          flex-direction: row;
+          flex-wrap: wrap;
+          justify-content: center;
+          width: min(680px, 92vw);
+          gap: 8px;
+        }
+        .menu-btn {
+          width: auto;
+          min-width: 132px;
+          padding: 10px 16px;
+          font-size: 14px;
+        }
+        #bootSpinner {
+          margin-top: 26px;
+        }
+        #bootText {
+          margin-top: 16px;
+        }
+      }
+    </style>
   </head>
-  <body>
+  <body class="booting">
     <div id="app"></div>
 
     <div id="hud">
@@ -28,6 +362,7 @@
         </div>
       </div>
 
+      <div id="fps">60 FPS</div>
       <canvas id="minimap"></canvas>
       <div id="compass"><span id="arrow">▲</span><span id="target">—</span></div>
       <div id="biome">Tadeu — Reino da Imensidão</div>
@@ -48,15 +383,41 @@
       <button id="talk" type="button">Falar</button>
     </div>
 
-    <div id="intro" class="overlay">
-      <div class="card">
-        <h1>Sete Reinos</h1>
-        <p>Você é o viajante e a vista é a sua: o jogo começa em primeira pessoa. Cada reino tem vilas com ruas, uma capital com castelo e cavaleiros, e uma loja.</p>
-        <p>Recolha madeira, pedra e fibra. Corte árvores, compre e ganhe moedas, e abra o Artesanato para criar machado, picareta, botas, cajado e tocha.</p>
-        <p>Uma selva de árvores altas fica no sul de Taracha. Animais selvagens andam pelo continente, não só nas vilas. O mapa alterna entre reinos e biomas.</p>
-        <p>Junte o cristal de cada reino e fale com o guardião: Guilherme, Lincoln, Taracha, Tadeu, Matheus, Isaac e Silas.</p>
-        <p class="small">No celular: direcional para andar, Salto para pular, Falar perto de pessoas e árvores, arraste a tela para olhar. Toque no minimapa para ampliar e no botão do mapa para ver os biomas.</p>
-        <button id="startBtn">Começar a jornada</button>
+    <div id="bootScreen">
+      <div id="bootLogo">✦ Sete <b>Reinos</b></div>
+      <div id="bootSpinner"><div class="win-ring"></div></div>
+      <div id="bootText">Iniciando…</div>
+      <div id="bootFoot">Sete Reinos 5.1</div>
+    </div>
+
+    <div id="mainMenu" class="hidden">
+      <div id="menuHead">
+        <div id="menuTitle">✦ Sete <b>Reinos</b></div>
+        <div id="menuSub">Jogo 3D de aventura</div>
+      </div>
+      <div id="menuBtns">
+        <button id="playBtn" class="menu-btn primary" type="button">Iniciar</button>
+        <button id="settingsBtn" class="menu-btn" type="button">Configurações</button>
+        <button id="aboutBtn" class="menu-btn" type="button">Sobre</button>
+        <button id="quitBtn" class="menu-btn danger" type="button">Sair do Jogo</button>
+      </div>
+      <div id="menuFoot">
+        Também do mesmo autor<br />
+        <a href="https://www.ideiaslab.com.br" target="_blank" rel="noopener">ideiaslab.com.br</a>
+      </div>
+    </div>
+
+    <div id="loadingScreen" class="hidden">
+      <div id="loadTitle">✦ Carregando o <b>continente</b></div>
+      <div id="loadTrack"><div id="loadFill"></div></div>
+      <div id="loadInfo"><span id="loadStatus">Preparando…</span><span id="loadPercent">0%</span></div>
+    </div>
+
+    <div id="subScreen" class="hidden">
+      <div id="subCard">
+        <h2 id="subTitle"></h2>
+        <div id="subBody"></div>
+        <button id="subClose" class="menu-btn" type="button">Voltar</button>
       </div>
     </div>
 
