@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 
 /* =========================================================
@@ -335,6 +339,76 @@ const nightTopColor = new THREE.Color(0x060a1a);
 const nightBotColor = new THREE.Color(0x1a1430);
 scene.fog = new THREE.FogExp2(0x6c6a8a, 0.00007);
 
+/* ---------- Névoa baixa (com altura) ----------
+   O three só tem névoa por distância. Aqui os pedaços de shader da névoa
+   também olham a altura do mundo: perto do chão fica densa, no alto quase
+   não existe. Com mist = 0 o resultado é igual ao de antes. */
+const fogMistUniform = { value: 0 };
+const fogMistHeightUniform = { value: 16 };
+
+THREE.ShaderChunk.fog_pars_vertex = `
+#ifdef USE_FOG
+	varying float vFogDepth;
+	varying float vFogHeight;
+#endif`;
+
+THREE.ShaderChunk.fog_vertex = `
+#ifdef USE_FOG
+	vFogDepth = - mvPosition.z;
+	vec4 fogWorldPos = vec4( transformed, 1.0 );
+	#ifdef USE_INSTANCING
+		fogWorldPos = instanceMatrix * fogWorldPos;
+	#endif
+	vFogHeight = ( modelMatrix * fogWorldPos ).y;
+#endif`;
+
+THREE.ShaderChunk.fog_pars_fragment = `
+#ifdef USE_FOG
+	uniform vec3 fogColor;
+	varying float vFogDepth;
+	varying float vFogHeight;
+	uniform float fogMist;
+	uniform float fogMistHeight;
+	#ifdef FOG_EXP2
+		uniform float fogDensity;
+	#else
+		uniform float fogNear;
+		uniform float fogFar;
+	#endif
+#endif`;
+
+THREE.ShaderChunk.fog_fragment = `
+#ifdef USE_FOG
+	#ifdef FOG_EXP2
+		float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+	#else
+		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	#endif
+	float mistBand = exp( - max( vFogHeight, 0.0 ) / max( fogMistHeight, 1.0 ) );
+	float mistFactor = ( 1.0 - exp( - fogMist * vFogDepth * mistBand * mistBand ) ) * ( 1.0 - fogFactor );
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, clamp( fogFactor + mistFactor, 0.0, 1.0 ) );
+#endif`;
+
+/* Entrega os valores da névoa para todos os materiais que usam névoa */
+let mistApplied = false;
+function applyFogMist() {
+  const seen = new Set();
+  scene.traverse((o) => {
+    const list = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of list) {
+      if (!m || seen.has(m) || m.isShaderMaterial || m.fog === false) continue;
+      seen.add(m);
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, r) => {
+        if (prev) prev(shader, r);
+        shader.uniforms.fogMist = fogMistUniform;
+        shader.uniforms.fogMistHeight = fogMistHeightUniform;
+      };
+      m.needsUpdate = true;
+    }
+  });
+}
+
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 16000);
 const renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_TOUCH ? 1 : 1.5));
@@ -347,6 +421,35 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 app.appendChild(renderer.domElement);
 
+/* ---------- Bloom barato ----------
+   Só liga à noite, quando lampiões e janelas brilham. O desfoque roda em
+   meia resolução para o custo ficar baixo no celular. */
+let composer = null;
+let bloomPass = null;
+let bloomOn = false;
+let bloomAllowed = true;
+
+function buildComposer() {
+  if (composer) return;
+  const size = getViewportSize();
+  const rt = new THREE.WebGLRenderTarget(size.width, size.height, {
+    type: THREE.HalfFloatType,
+    samples: IS_TOUCH ? 0 : 2,
+  });
+  composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(size.width / 2, size.height / 2),
+    0.5,
+    0.45,
+    0.85
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+  composer.setSize(size.width, size.height);
+}
+
 /* Céu em degradê: claro no poente, escuro no alto */
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
@@ -355,13 +458,25 @@ const skyMat = new THREE.ShaderMaterial({
   uniforms: {
     top: { value: new THREE.Color(SKY_TOP) },
     bottom: { value: new THREE.Color(SKY_BOTTOM) },
+    sunDir: { value: new THREE.Vector3(0, 1, 0) },
+    warm: { value: new THREE.Color(0xff8f4a) },
+    glow: { value: 0 },
   },
   vertexShader:
     'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader:
-    'uniform vec3 top; uniform vec3 bottom; varying vec3 vP;' +
-    'void main(){ float h = clamp(normalize(vP).y * 1.4 + 0.22, 0.0, 1.0);' +
-    'vec3 c = mix(bottom, top, pow(h, 0.75)); gl_FragColor = vec4(c, 1.0); }',
+    'uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 warm; uniform float glow; varying vec3 vP;' +
+    'void main(){ vec3 dir = normalize(vP);' +
+    'float h = clamp(dir.y * 1.4 + 0.22, 0.0, 1.0);' +
+    'vec3 c = mix(bottom, top, pow(h, 0.75));' +
+    /* Dispersão de Rayleigh: a luz do céu cresce perto do sol */
+    'float mu = clamp(dot(dir, sunDir), -1.0, 1.0);' +
+    'float phase = 0.75 * (1.0 + mu * mu);' +
+    'c *= 0.9 + 0.22 * phase;' +
+    /* Poente: faixa quente baixa, só com o sol perto do horizonte */
+    'float band = pow(max(mu, 0.0), 5.0) * (1.0 - clamp(dir.y * 1.6, 0.0, 1.0));' +
+    'c = mix(c, warm, clamp(band * glow, 0.0, 0.9));' +
+    'gl_FragColor = vec4(c, 1.0); }',
 });
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(9500, 16, 12), skyMat);
 scene.add(skyMesh);
@@ -534,6 +649,105 @@ const texDetail = makeCanvasTexture(128, (c, s) => {
     c.fillRect(Math.random() * s, Math.random() * s, 1 + Math.random() * 3, 1 + Math.random() * 3);
   }
 }, 5, 5);
+
+/* Normal map gerado a partir de um desenho em cinza (claro = alto).
+   Sem imagem externa: pequeno e barato, bom para o celular. */
+function makeNormalFromHeight(size, drawHeight, repeatX = 1, repeatY = 1) {
+  const hc = document.createElement('canvas');
+  hc.width = size;
+  hc.height = size;
+  const hctx = hc.getContext('2d');
+  drawHeight(hctx, size);
+  const src = hctx.getImageData(0, 0, size, size).data;
+  const at = (x, y) => src[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
+  const out = document.createElement('canvas');
+  out.width = size;
+  out.height = size;
+  const octx = out.getContext('2d');
+  const img = octx.createImageData(size, size);
+  const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = at(x + 1, y) - at(x - 1, y);
+      const dy = at(x, y + 1) - at(x, y - 1);
+      const i = (y * size + x) * 4;
+      img.data[i] = clamp(128 - dx * 90);
+      img.data[i + 1] = clamp(128 - dy * 90);
+      img.data[i + 2] = 255;
+      img.data[i + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(out);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 2;
+  return tex;
+}
+
+/* Ondas do mar: relevo leve para o sol bater na água */
+const texWaterNormal = makeNormalFromHeight(128, (c, s) => {
+  const img = c.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const u = (x / s) * TAU;
+      const v = (y / s) * TAU;
+      const h = Math.sin(u * 4 + Math.sin(v * 2) * 1.2) * 0.5 + Math.sin(v * 6 - u * 1.5) * 0.5;
+      const g = Math.round(128 + h * 60);
+      const i = (y * s + x) * 4;
+      img.data[i] = g;
+      img.data[i + 1] = g;
+      img.data[i + 2] = g;
+      img.data[i + 3] = 255;
+    }
+  }
+  c.putImageData(img, 0, 0);
+}, 90, 90);
+
+/* Manchas de brilho na água (mapa de rugosidade) */
+const texWaterRough = makeCanvasTexture(64, (c, s) => {
+  c.fillStyle = '#b4b4b4';
+  c.fillRect(0, 0, s, s);
+  for (let i = 0; i < 90; i++) {
+    const v = 140 + Math.floor(Math.random() * 90);
+    c.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    c.beginPath();
+    c.arc(Math.random() * s, Math.random() * s, 3 + Math.random() * 12, 0, TAU);
+    c.fill();
+  }
+}, 26, 26);
+/* Rugosidade não é cor: fica em espaço linear */
+texWaterRough.colorSpace = THREE.NoColorSpace;
+
+/* Telhas em relevo */
+const texRoofNormal = makeNormalFromHeight(128, (c, s) => {
+  c.fillStyle = '#b0b0b0';
+  c.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 12) {
+    c.fillStyle = '#242424';
+    c.fillRect(0, y, s, 2);
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    c.fillRect(0, y + 2, s, 2);
+  }
+}, 2, 2);
+
+/* Palha em relevo */
+const texThatchNormal = makeNormalFromHeight(128, (c, s) => {
+  c.fillStyle = '#808080';
+  c.fillRect(0, 0, s, s);
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * s;
+    const y = Math.random() * s;
+    c.strokeStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)';
+    c.lineWidth = 1 + Math.random();
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + 1 + Math.random() * 2, y + 7 + Math.random() * 9);
+    c.stroke();
+  }
+}, 2, 3);
 
 const texBark = makeCanvasTexture(128, (c, s) => {
   c.fillStyle = '#8a8a8a';
@@ -935,7 +1149,10 @@ const ocean = new THREE.Mesh(
     color: 0x1b5b82,
     map: oceanTex,
     roughness: 0.32,
+    roughnessMap: texWaterRough,
     metalness: 0.25,
+    normalMap: texWaterNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
   })
 );
 ocean.rotation.x = -Math.PI / 2;
@@ -1031,7 +1248,14 @@ const bucketMats = {
     roughness: 0.35,
   }),
   cloud: mat(0xf4f1ff, { flatShading: true, emissive: 0x2a2f55, emissiveIntensity: 0.2 }),
-  water: mat(0x2f8fb0, { roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.86 }),
+  water: mat(0x2f8fb0, {
+    roughness: 0.12,
+    metalness: 0.2,
+    transparent: true,
+    opacity: 0.86,
+    normalMap: texWaterNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+  }),
   snow: mat(0xf2f7ff, { flatShading: true, roughness: 0.6, map: texDetail }),
   tech: mat(0x3fd0e0, { metalness: 0.6, roughness: 0.3, emissive: 0x0f5c66, emissiveIntensity: 0.5 }),
   glass: mat(0x9be9ff, { transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.3 }),
@@ -1055,9 +1279,24 @@ const bucketMats = {
   wallWarm: mat(0xd2aa7f, { map: texPlaster, roughness: 0.95 }),
   wallCool: mat(0xb7c3cf, { map: texPlaster, roughness: 0.95 }),
   timber: mat(0x5b3d25, { map: texWood, roughness: 0.88 }),
-  roofRed: mat(0x9d4636, { map: texRoof, roughness: 0.9 }),
-  roofSlate: mat(0x46536b, { map: texRoof, roughness: 0.82 }),
-  roofThatch: mat(0xa9824c, { map: texThatch, roughness: 1 }),
+  roofRed: mat(0x9d4636, {
+    map: texRoof,
+    roughness: 0.9,
+    normalMap: texRoofNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+  }),
+  roofSlate: mat(0x46536b, {
+    map: texRoof,
+    roughness: 0.82,
+    normalMap: texRoofNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+  }),
+  roofThatch: mat(0xa9824c, {
+    map: texThatch,
+    roughness: 1,
+    normalMap: texThatchNormal,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+  }),
   window: new THREE.MeshStandardMaterial({
     color: 0xffe0a8,
     emissive: 0xffa94d,
@@ -1479,9 +1718,9 @@ function makeSignature(shape, x, z, s, rnd) {
 
 /* Junta tudo em poucos objetos: menos desenho, mais velocidade no celular */
 const propChunkMeshes = [];
-let NEAR_LOD = 560;
+let NEAR_LOD = 900;
 let FAR_LOD = 2700;
-let grassRange = 430;
+let grassRange = 600;
 
 /* Alguns formatos têm índice e outros não: iguala antes de juntar */
 function mergeProps(list) {
@@ -4604,6 +4843,7 @@ function resize() {
   camera.aspect = size.width / size.height;
   camera.updateProjectionMatrix();
   renderer.setSize(size.width, size.height);
+  if (composer) composer.setSize(size.width, size.height);
 }
 window.addEventListener('resize', resize);
 
@@ -4650,6 +4890,9 @@ window.__sete = {
     tris: renderer.info.render.triangles,
     sun: +sun.intensity.toFixed(2),
     day: +dayPhase.toFixed(2),
+    bloom: bloomOn,
+    bloomStrength: bloomPass ? +bloomPass.strength.toFixed(2) : 0,
+    fogMist: +fogMistUniform.value.toFixed(5),
   }),
   setDay: (d) => {
     dayPhase = d;
@@ -4696,6 +4939,10 @@ let clockTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
+  if (!mistApplied) {
+    mistApplied = true;
+    applyFogMist();
+  }
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
 
@@ -5008,12 +5255,25 @@ function animate() {
   const botColor = skyMat.uniforms.bottom.value;
   topColor.copy(nightTopColor).lerp(skyTopColor, dayFactor);
   botColor.copy(nightBotColor).lerp(skyBotColor, dayFactor);
+  /* Sol no shader do céu: dispersão e poente acompanham a hora */
+  skyMat.uniforms.sunDir.value.copy(sunDir);
+  skyMat.uniforms.glow.value =
+    THREE.MathUtils.clamp(1 - alt * 2.4, 0, 1) * THREE.MathUtils.smoothstep(alt, -0.22, 0.06);
   scene.fog.color.copy(topColor).lerp(botColor, 0.4);
   if (starsPoints) starsMat.opacity = (1 - dayFactor) * 0.75;
   /* tocha: sem point light real */
   /* lampiões e janelas mais fortes à noite */
   lampNightBoost = 1.4 - dayFactor * 0.6;
   const nightAmount = 1 - dayFactor;
+  /* Névoa baixa: mais densa à noite e de madrugada, quase nada ao meio-dia */
+  fogMistUniform.value = 0.00035 + 0.0009 * nightAmount;
+  /* Bloom: entra quando as luzes acesas dominam a cena */
+  bloomOn = bloomAllowed && nightAmount > 0.12;
+  if (bloomPass) {
+    const k = THREE.MathUtils.smoothstep(nightAmount, 0.1, 0.55);
+    bloomPass.strength = 0.55 * k;
+    bloomPass.enabled = bloomPass.strength > 0.01;
+  }
   bucketMats.lampGlass.emissiveIntensity = 1.2 + nightAmount * 2.6;
   bucketMats.window.emissiveIntensity = 0.8 + nightAmount * 2.0;
   bucketMats.interiorLamp.emissiveIntensity = 1.0 + nightAmount * 2.2;
@@ -5088,6 +5348,10 @@ function animate() {
       perfLevel = 2;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
       shadowsLive = false;
+      /* Se ainda trava, desliga o bloom: o jogo fica igual, só sem o brilho */
+      bloomAllowed = false;
+      bloomOn = false;
+      if (composer) composer.setPixelRatio(renderer.getPixelRatio());
       lodTimer = 1;
     }
     perfTime = 0;
@@ -5100,7 +5364,12 @@ function animate() {
     drawMinimap();
   }
 
-  renderer.render(scene, camera);
+  if (bloomOn) {
+    buildComposer();
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 /* ---------- Salvar / carregar progresso ---------- */
