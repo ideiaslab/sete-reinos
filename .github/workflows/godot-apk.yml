@@ -2,6 +2,10 @@ name: APK Sete Reinos (Godot)
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'godot/**'
+      - '.github/workflows/godot-apk.yml'
 
 permissions:
   contents: write
