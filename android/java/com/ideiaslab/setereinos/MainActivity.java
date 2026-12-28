@@ -27,7 +27,7 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
   private static final String TAG = "SeteReinos";
   private static final String PREFS = "sete_reinos";
-  private static final String KEY_ASKED = "reinstalou_para_jogo";
+  private static final String KEY_SKIP = "nao_mostrar_aviso_booster";
   private WebView web;
 
   @Override
@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
     try {
       getPackageManager().setApplicationCategoryHint(getPackageName(), ApplicationInfo.CATEGORY_GAME);
       Log.i(TAG, "categoria de jogo gravada");
+      Toast.makeText(this, "Game Booster ativado", Toast.LENGTH_LONG).show();
       return true;
     } catch (Throwable t) {
       Log.w(TAG, "não consegui gravar a categoria de jogo", t);
@@ -108,7 +109,7 @@ public class MainActivity extends Activity {
 
   private void offerReinstall() {
     SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-    if (prefs.getBoolean(KEY_ASKED, false)) return;
+    if (prefs.getBoolean(KEY_SKIP, false)) return;
 
     new AlertDialog.Builder(this)
         .setTitle("Ativar o Game Booster")
@@ -124,8 +125,15 @@ public class MainActivity extends Activity {
           }
         })
         .setNegativeButton("Agora não", null)
+        .setNeutralButton(
+            "Não mostrar mais",
+            new DialogInterface.OnClickListener() {
+              @Override
+              public void onClick(DialogInterface d, int which) {
+                prefs.edit().putBoolean(KEY_SKIP, true).apply();
+              }
+            })
         .show();
-    prefs.edit().putBoolean(KEY_ASKED, true).apply();
   }
 
   private void startSelfReinstall() {
