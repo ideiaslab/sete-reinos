@@ -1,14 +1,33 @@
 package com.ideiaslab.setereinos;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 public class MainActivity extends Activity {
+  private static final String TAG = "SeteReinos";
+  private static final String PREFS = "sete_reinos";
+  private static final String KEY_ASKED = "reinstalou_para_jogo";
   private WebView web;
 
   @Override
@@ -22,6 +41,7 @@ public class MainActivity extends Activity {
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
+    s.setCacheMode(WebSettings.LOAD_NO_CACHE);
     s.setAllowFileAccess(true);
     s.setAllowContentAccess(false);
     s.setMediaPlaybackRequiresUserGesture(false);
@@ -31,10 +51,131 @@ public class MainActivity extends Activity {
     s.setTextZoom(100);
 
     web.setWebChromeClient(new WebChromeClient());
+    web.clearCache(true);
     web.loadUrl("file:///android_asset/index.html");
 
     setContentView(web);
     hideSystemUi();
+
+    fixGameCategory();
+  }
+
+  // O Samsung só liga o Game Booster quando a categoria gravada no sistema é "jogo".
+  // Essa categoria vem do instalador, não do manifesto. Se o instalador for o próprio
+  // jogo, dá para gravar a categoria. Se não, o jogo se reinstala uma vez para virar
+  // o próprio instalador.
+  private void fixGameCategory() {
+    int category;
+    try {
+      category = getPackageManager().getApplicationInfo(getPackageName(), 0).category;
+    } catch (Exception e) {
+      Log.w(TAG, "categoria desconhecida", e);
+      return;
+    }
+    if (category == ApplicationInfo.CATEGORY_GAME) {
+      Log.i(TAG, "já está marcado como jogo");
+      return;
+    }
+
+    if (getPackageName().equals(installerOfRecord())) {
+      if (markAsGame()) return;
+    }
+    offerReinstall();
+  }
+
+  private String installerOfRecord() {
+    try {
+      if (Build.VERSION.SDK_INT >= 30) {
+        return getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName();
+      }
+      return getPackageManager().getInstallerPackageName(getPackageName());
+    } catch (Exception e) {
+      Log.w(TAG, "instalador desconhecido", e);
+      return null;
+    }
+  }
+
+  private boolean markAsGame() {
+    try {
+      getPackageManager().setApplicationCategoryHint(getPackageName(), ApplicationInfo.CATEGORY_GAME);
+      Log.i(TAG, "categoria de jogo gravada");
+      return true;
+    } catch (Throwable t) {
+      Log.w(TAG, "não consegui gravar a categoria de jogo", t);
+      return false;
+    }
+  }
+
+  private void offerReinstall() {
+    SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+    if (prefs.getBoolean(KEY_ASKED, false)) return;
+
+    new AlertDialog.Builder(this)
+        .setTitle("Ativar o Game Booster")
+        .setMessage(
+            "O Samsung não reconhece o jogo quando o APK é instalado por fora da loja."
+                + " Uma reinstalação rápida corrige isso: o jogo passa a instalar a si mesmo"
+                + " e grava a categoria de jogo no sistema."
+                + "\n\nToque em Reinstalar e confirme a instalação do Android. O jogo abre de novo no fim.")
+        .setPositiveButton("Reinstalar", new DialogInterface.OnClickListener() {
+          @Override
+          public void onClick(DialogInterface d, int which) {
+            startSelfReinstall();
+          }
+        })
+        .setNegativeButton("Agora não", null)
+        .show();
+    prefs.edit().putBoolean(KEY_ASKED, true).apply();
+  }
+
+  private void startSelfReinstall() {
+    try {
+      File apk = new File(getCacheDir(), "game-booster.apk");
+      copyFile(new File(getApplicationInfo().sourceDir), apk);
+
+      PackageInstaller installer = getPackageManager().getPackageInstaller();
+      PackageInstaller.SessionParams params =
+          new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+      params.setAppPackageName(getPackageName());
+      if (Build.VERSION.SDK_INT >= 24) params.setSize(apk.length());
+
+      int id = installer.createSession(params);
+      PackageInstaller.Session session = installer.openSession(id);
+      OutputStream out = session.openWrite("base.apk", 0, apk.length());
+      InputStream in = new FileInputStream(apk);
+      byte[] buf = new byte[65536];
+      int n;
+      while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+      in.close();
+      session.fsync(out);
+      out.close();
+
+      Intent result = new Intent(this, InstallReceiver.class);
+      result.setAction(InstallReceiver.ACTION_INSTALL_RESULT);
+      PendingIntent pending =
+          PendingIntent.getBroadcast(
+              this, id, result, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+      session.commit(pending.getIntentSender());
+      session.close();
+      Toast.makeText(this, "Confirme a instalação do Android", Toast.LENGTH_LONG).show();
+    } catch (Throwable t) {
+      Log.e(TAG, "falha ao reinstalar", t);
+      Toast.makeText(
+              this,
+              "Não consegui reinstalar. Instale o APK de novo pelo gerenciador de arquivos.",
+              Toast.LENGTH_LONG)
+          .show();
+    }
+  }
+
+  private static void copyFile(File from, File to) throws Exception {
+    InputStream in = new FileInputStream(from);
+    OutputStream out = new java.io.FileOutputStream(to);
+    byte[] buf = new byte[65536];
+    int n;
+    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    in.close();
+    out.close();
   }
 
   private void hideSystemUi() {

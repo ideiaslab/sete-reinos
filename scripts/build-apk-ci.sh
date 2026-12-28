@@ -14,7 +14,7 @@ if [ -z "$BT" ] || [ ! -f "$PLATFORM" ]; then
 fi
 
 OUT="$ROOT/build/android"
-APK="$ROOT/build/SeteReinos-v4.8.9.apk"
+APK="$ROOT/build/SeteReinos-v4.9.0.apk"
 
 cd "$ROOT"
 node scripts/inline.mjs
@@ -29,7 +29,7 @@ mkdir -p "$OUT" "$OUT/classes" "$OUT/dex" "$OUT/gen"
   --min-sdk-version 24 --target-sdk-version 34
 
 javac --release 8 -classpath "$PLATFORM" -d "$OUT/classes" \
-  android/java/com/ideiaslab/setereinos/MainActivity.java \
+  $(find android/java -name '*.java') \
   $(find "$OUT/gen" -name '*.java')
 
 "$BT/d8" --lib "$PLATFORM" --min-api 24 --output "$OUT/dex" \

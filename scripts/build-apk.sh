@@ -11,7 +11,7 @@ export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 
 OUT="$ROOT/build/android"
-APK_NAME="SeteReinos-v4.8.9.apk"
+APK_NAME="SeteReinos-v4.9.0.apk"
 
 cd "$ROOT"
 echo "1/6 build do site"
@@ -29,7 +29,7 @@ mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/gen"
 
 echo "3/6 java"
 javac --release 8 -classpath "$PLATFORM" -d "$OUT/classes" \
-  android/java/com/ideiaslab/setereinos/MainActivity.java \
+  $(find android/java -name '*.java') \
   $(find "$OUT/gen" -name '*.java')
 
 echo "4/6 dex"
