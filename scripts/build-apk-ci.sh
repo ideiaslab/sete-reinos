@@ -14,7 +14,7 @@ if [ -z "$BT" ] || [ ! -f "$PLATFORM" ]; then
 fi
 
 OUT="$ROOT/build/android"
-APK="$ROOT/build/SeteReinos-v5.3.2.apk"
+APK="$ROOT/build/SeteReinos-v5.4.0.apk"
 
 cd "$ROOT"
 node scripts/inline.mjs
@@ -37,7 +37,25 @@ javac --release 8 -classpath "$PLATFORM" -d "$OUT/classes" \
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 cp -r android/assets "$OUT/assets"
-(cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets)
+
+# Biblioteca nativa (NDK) opcional: compila se o NDK estiver disponível
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+if [ -n "$NDK" ] && [ -d "$NDK" ] && command -v cmake >/dev/null 2>&1; then
+  node scripts/gen-terrain-header.mjs
+  echo "Compilando biblioteca nativa (NDK)"
+  rm -rf "$OUT/native" && mkdir -p "$OUT/native"
+  cmake -S android -B "$OUT/native" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release >/dev/null
+  cmake --build "$OUT/native" --target setereinos 2>&1 | tail -5
+  mkdir -p "$OUT/lib/arm64-v8a"
+  find "$OUT/native" -name 'libsetereinos.so' -exec cp {} "$OUT/lib/arm64-v8a/" \;
+fi
+
+if [ -d "$OUT/lib" ]; then
+  (cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets lib)
+else
+  (cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets)
+fi
 
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KS="${ANDROID_KEYSTORE:-$ROOT/build/freebuff-release.keystore}"

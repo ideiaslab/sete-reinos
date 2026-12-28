@@ -328,7 +328,7 @@ const PEAKS = [
 ];
 const PLAINS = [{ x: C_TAD[0], z: C_TAD[1], r: 240, flat: 1 }];
 
-function terrainHeight(x, z) {
+function terrainHeightJS(x, z) {
   const X = x * HFX;
   const Z = z * HFZ;
   let h =
@@ -368,6 +368,23 @@ function terrainHeight(x, z) {
     if (d < p.r) y = THREE.MathUtils.lerp(y, 2.4, (1 - d / p.r) ** 1.5 * p.flat);
   }
   return Math.max(0.45, y);
+}
+
+/* Ponte para biblioteca nativa (NDK): usa o .so quando disponível, senão JS */
+let nativeTerrainAvailable = false;
+try {
+  if (window.NativeBridge && typeof window.NativeBridge.available === 'function' && window.NativeBridge.available()) {
+    nativeTerrainAvailable = true;
+  }
+} catch (e) { nativeTerrainAvailable = false; }
+function terrainHeight(x, z) {
+  if (nativeTerrainAvailable) {
+    try {
+      const v = window.NativeBridge.terrainHeight(x, z);
+      if (!isNaN(v)) return v;
+    } catch (e) { nativeTerrainAvailable = false; }
+  }
+  return terrainHeightJS(x, z);
 }
 
 function slopeAt(x, z, dirX, dirZ, step) {
@@ -6296,7 +6313,7 @@ const subEl = document.getElementById('subScreen');
 const subTitleEl = document.getElementById('subTitle');
 const subBodyEl = document.getElementById('subBody');
 const fpsEl = document.getElementById('fps');
-const VERSION = '5.3.2';
+const VERSION = '5.4.0';
 
 function setLoad(pct, status) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));

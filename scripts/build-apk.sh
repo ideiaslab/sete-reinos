@@ -11,7 +11,7 @@ export JAVA_HOME="$JDK"
 export PATH="$JDK/bin:$PATH"
 
 OUT="$ROOT/build/android"
-APK_NAME="SeteReinos-v5.3.2.apk"
+APK_NAME="SeteReinos-v5.4.0.apk"
 
 cd "$ROOT"
 echo "1/6 build do site"
@@ -39,7 +39,23 @@ echo "4/6 dex"
 echo "5/6 pacote"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 cp -r android/assets "$OUT/assets"
-(cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets)
+
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+if [ -n "$NDK" ] && [ -d "$NDK" ] && command -v cmake >/dev/null 2>&1; then
+  node scripts/gen-terrain-header.mjs
+  rm -rf "$OUT/native" && mkdir -p "$OUT/native"
+  cmake -S android -B "$OUT/native" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release >/dev/null
+  cmake --build "$OUT/native" --target setereinos 2>&1 | tail -3
+  mkdir -p "$OUT/lib/arm64-v8a"
+  find "$OUT/native" -name 'libsetereinos.so' -exec cp {} "$OUT/lib/arm64-v8a/" \;
+fi
+
+if [ -d "$OUT/lib" ]; then
+  (cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets lib)
+else
+  (cd "$OUT" && cp dex/classes.dex . && zip -q -r unsigned.apk classes.dex assets)
+fi
 
 echo "6/6 assinatura"
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

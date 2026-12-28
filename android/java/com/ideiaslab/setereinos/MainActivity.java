@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
 
     web.setWebChromeClient(new WebChromeClient());
     web.addJavascriptInterface(new JogoBridge(), "SeteReinosApp");
+    web.addJavascriptInterface(new NativeBridgeJS(), "NativeBridge");
     web.clearCache(true);
     web.loadUrl("file:///android_asset/index.html");
 
@@ -43,6 +44,31 @@ public class MainActivity extends Activity {
     hideSystemUi();
 
     Log.i(TAG, "Sete Reinos iniciado");
+  }
+
+  public class NativeBridgeJS {
+    @JavascriptInterface
+    public boolean available() {
+      return NativeBridge.available();
+    }
+
+    @JavascriptInterface
+    public double terrainHeight(double x, double z) {
+      try {
+        return NativeBridge.nativeTerrainHeight(x, z);
+      } catch (Throwable t) {
+        return Double.NaN;
+      }
+    }
+
+    @JavascriptInterface
+    public int ping() {
+      try {
+        return NativeBridge.nativePing();
+      } catch (Throwable t) {
+        return 0;
+      }
+    }
   }
 
   // Menu do jogo: o botão "Sair do Jogo" fecha o aplicativo.
