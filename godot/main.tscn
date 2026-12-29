@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1"]
 [ext_resource type="Script" path="res://terrain.gd" id="2"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://day_cycle.gd" id="9"]
 [ext_resource type="Script" path="res://hud.gd" id="10"]
 [ext_resource type="Script" path="res://low_vision.gd" id="11"]
+[ext_resource type="Script" path="res://game.gd" id="12"]
 
 [sub_resource type="Shader" id="SkyShader_1"]
 code = "shader_type sky;
@@ -136,6 +137,7 @@ shader_parameter/strength = 0.1
 shader_parameter/tint = Color(0.6, 0.65, 0.72, 1)
 
 [node name="Main" type="Node3D"]
+script = ExtResource("12")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env_1")

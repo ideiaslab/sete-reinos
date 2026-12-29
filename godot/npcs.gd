@@ -90,6 +90,37 @@ const PEOPLE := {
 	],
 }
 
+const TALK := {
+	"Guilherme": [
+		{"q0": "Como são estas montanhas?", "a0": "São as mais altas dos Sete Reinos. O gelo do topo não derrete nem no verão.", "q1": "Qual pico devo subir?", "a1": "O Pico do Guilherme. Siga a trilha de pedra e leve botas firmes. O guardião espera perto do cristal, acima da linha das nuvens."},
+		{"q0": "O que você faz por aqui?", "a0": "Guio viajantes e recolho lenha antes que a noite esfrie.", "q1": "O que devo levar comigo?", "a1": "Tocha, comida e roupa pesada. O vento da serra corta como faca. Madeira boa tem nos bosques baixos, perto do vale."},
+	],
+	"Lincoln": [
+		{"q0": "Por que o céu daqui é dourado?", "a0": "O sol se põe devagar sobre o planalto. A luz fica presa nas nuvens até a manhã.", "q1": "Posso tocar as nuvens?", "a1": "Elas descem baixo nas manhãs frias. Parecem algodão, mas molham tudo. Por isso a névoa aqui é tão fechada."},
+		{"q0": "Como vive o povo de Lincoln?", "a0": "Colhemos trigo, criamos ovelhas e acendemos velas quando o poente chega.", "q1": "Onde acho fibra?", "a1": "Nos capinzais altos, atrás das casas. As ovelhas também dão lã, se você chegar devagar e tosquiar."},
+	],
+	"Taracha": [
+		{"q0": "A água do oásis é segura?", "a0": "É doce e limpa. As runas antigas mantêm a fonte viva.", "q1": "Há tesouros no oásis?", "a1": "Há fragmentos entre as pedras. Siga o brilho dourado e não pise nas bordas, elas cedem."},
+		{"q0": "O que planta aqui?", "a0": "Tâmaras, trigo e ervas de cura. A sombra das palmeiras é o nosso mercado.", "q1": "Onde fica o guardião?", "a1": "Perto da fonte grande, do outro lado das pedras com runas. Ele conhece todos os caminhos da selva."},
+	],
+	"Tadeu": [
+		{"q0": "Por que a planície é tão lisa?", "a0": "O vento do mar passou séculos aplainando tudo. Dá para ver um reino inteiro daqui.", "q1": "O que move o moinho?", "a1": "O vento constante. Bom para moinho, ruim para chapéu. O moinho fica perto do centro da vila."},
+		{"q0": "Quem cuida dos animais?", "a0": "Nós mesmos. Cada família tem as suas galinhas e as suas ovelhas.", "q1": "Posso usar os animais?", "a1": "Pode. Tosquie as ovelhas para ter fibra, pegue ovos das galinhas e monte um cavalo para andar mais rápido."},
+	],
+	"Matheus": [
+		{"q0": "O que há na torre da biblioteca?", "a0": "Mapas antigos, alguns mentem de propósito. O povo de Matheus guarda as histórias dos sete reinos.", "q1": "Onde ficam os fragmentos?", "a1": "Espalhados pelos sete reinos, três em cada um. Eles brilham dourado e giram sozinhos."},
+		{"q0": "Por que o chão é roxo?", "a0": "É a pedra lavanda daqui. As casas usam a mesma cor no telhado.", "q1": "Quem escreve as histórias?", "a1": "Todo morador que fala com você. Pergunte sobre o reino e ouça com atenção."},
+	],
+	"Isaac": [
+		{"q0": "Este mar é calmo?", "a0": "Hoje está manso. Amanhã, quem sabe. A maresia come o ferro das casas.", "q1": "Onde tem barco?", "a1": "Na praia, a oeste da vila. Entre no barco e use o botão de ação para pescar. Para sair, volte perto da areia."},
+		{"q0": "De que é feito o arco de pedra?", "a0": "Pedra boa não racha com o frio. As casas de Isaac duram mais que as pessoas.", "q1": "Posso pescar da praia?", "a1": "Pode, sim. Perto da areia aparece a opção PESCAR. Cada peixe vale moedas na loja."},
+	],
+	"Silas": [
+		{"q0": "O farol sempre funcionou?", "a0": "O farol de Silas nunca apagou. Nem na tempestade. O feixe gira a noite inteira.", "q1": "Posso acender o farol?", "a1": "Ele acende sozinho quando o sol se põe. Só não fique olhando fixo para o feixe, dá sono."},
+		{"q0": "Como leio o vento?", "a0": "Comece pelo cheiro. Vento do mar traz sal; vento da terra traz mato molhado.", "q1": "O que é a névoa daqui?", "a1": "É a nuvem de chuva passando. Quando ela sobe, a vista fecha e tudo fica borrado."},
+	],
+}
+
 const HAIR_COLORS := [
 	Color(0.16, 0.11, 0.08), Color(0.32, 0.21, 0.12), Color(0.48, 0.36, 0.20),
 	Color(0.10, 0.09, 0.09), Color(0.55, 0.42, 0.28), Color(0.38, 0.16, 0.10),
@@ -156,6 +187,7 @@ func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
 	root.add_child(label)
 
 	root.set_meta("lines", data["lines"])
+	root.set_meta("role", data["role"])
 	root.set_meta("line_index", rng.randi_range(0, data["lines"].size() - 1))
 	add_child(root)
 	_npcs.append({
@@ -211,9 +243,13 @@ func _process(delta: float) -> void:
 		body.animate(float(n["phase"]), float(n["moving"]), delta)
 
 
+func talk_branches(region: String) -> Array:
+	return TALK.get(region, [])
+
+
 func nearest(p: Vector3) -> Node3D:
 	var best: Node3D = null
-	var best_d := 5.0
+	var best_d := 4.6
 	for n in _npcs:
 		var node: Node3D = n["node"]
 		if not is_instance_valid(node):

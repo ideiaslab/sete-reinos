@@ -7,6 +7,8 @@ var _mat: ShaderMaterial
 var _day: Node
 var _player: Node3D
 var _t := 0.0
+var _enabled := true
+var _base := 0.10
 
 
 func _ready() -> void:
@@ -15,8 +17,19 @@ func _ready() -> void:
 	_mat = material as ShaderMaterial
 
 
+func set_enabled(on: bool) -> void:
+	_enabled = on
+	visible = on
+	if not on and _mat != null:
+		_mat.set_shader_parameter("strength", 0.0)
+
+
+func set_base(v: float) -> void:
+	_base = v
+
+
 func _process(delta: float) -> void:
-	if _mat == null:
+	if _mat == null or not _enabled:
 		return
 	_t -= delta
 	if _t > 0.0:
@@ -33,5 +46,5 @@ func _process(delta: float) -> void:
 	if _player != null:
 		# Perto do mar e nos vales a névoa é mais fechada.
 		low = clampf(1.0 - _player.global_position.y / 55.0, 0.0, 1.0)
-	var strength := clampf(0.10 + mist * 0.42 + low * 0.20 + mist * low * 0.18, 0.0, 0.85)
+	var strength := clampf(_base + mist * 0.42 + low * 0.20 + mist * low * 0.18, 0.0, 0.85)
 	_mat.set_shader_parameter("strength", strength)

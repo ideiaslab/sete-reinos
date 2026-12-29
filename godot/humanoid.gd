@@ -126,6 +126,15 @@ func build() -> void:
 	_leg_r = _make_leg(1.0)
 
 
+# Sentado (montado no cavalo): sobe o corpo e esconde as pernas.
+func set_sitting(on: bool) -> void:
+	if _leg_l != null:
+		_leg_l.visible = not on
+	if _leg_r != null:
+		_leg_r.visible = not on
+	position.y = 0.68 if on else 0.0
+
+
 func _make_arm(side: float) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(0.36 * side, 1.52, 0.0)

@@ -4,12 +4,15 @@ extends Node3D
 # o que ajuda no celular. Há dois tipos de árvore (pinheiro e folhosa), com
 # tamanhos variados. A árvore cortada tomba com animação e volta a crescer.
 
-const GRASS_COUNT := 7000
+const GRASS_COUNT := 9000
 const GRASS_RADIUS := 70.0
 const CHOP_DIST := 3.8
 const REGROW_TIME := 45.0
 
 var terrain: Node3D
+var _grass_count := 7000
+var _grass_radius := 70.0
+var _grass_mmi: MultiMeshInstance3D
 var rng := RandomNumberGenerator.new()
 var _trees: Array = []
 var _pine_parts: Array = []
@@ -340,6 +343,24 @@ func _build_grass() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 	_grass_mm = mm
+	_grass_mmi = mmi
+	mm.visible_instance_count = _grass_count
+
+
+# Qualidade gráfica: 0 baixo, 1 médio, 2 alto. Muda a quantidade de mato.
+func set_quality(q: int) -> void:
+	var counts := [3000, 7000, 9000]
+	var radii := [46.0, 70.0, 86.0]
+	q = clampi(q, 0, 2)
+	var new_count: int = counts[q]
+	var new_radius: float = radii[q]
+	if new_count == _grass_count and is_equal_approx(new_radius, _grass_radius):
+		return
+	_grass_count = new_count
+	_grass_radius = new_radius
+	if _grass_mm != null:
+		_grass_mm.visible_instance_count = _grass_count
+	_grass_center = Vector3(999999.0, 0.0, 0.0)
 
 
 func _keep_grass_near_player() -> void:
@@ -357,9 +378,9 @@ func _keep_grass_near_player() -> void:
 
 
 func _scatter_grass(cx: float, cz: float) -> void:
-	for i in range(GRASS_COUNT):
+	for i in range(_grass_count):
 		var a := rng.randf_range(0.0, TAU)
-		var r := sqrt(rng.randf()) * GRASS_RADIUS
+		var r := sqrt(rng.randf()) * _grass_radius
 		var x := cx + cos(a) * r
 		var z := cz + sin(a) * r
 		var y: float = terrain.height_fast(x, z)

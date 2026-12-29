@@ -17,10 +17,12 @@ const CLOUD_DARK_NIGHT := Color(0.045, 0.055, 0.085)
 const CLOUD_LIGHT_DAY := Color(0.800, 0.820, 0.850)
 const CLOUD_LIGHT_NIGHT := Color(0.140, 0.160, 0.215)
 const FOG_DAY := Color(0.470, 0.520, 0.580)
-const FOG_NIGHT := Color(0.090, 0.110, 0.155)
+const FOG_NIGHT := Color(0.115, 0.140, 0.195)
 const FOG_DUSK := Color(0.470, 0.430, 0.440)
+const FOG_RAIN := Color(0.360, 0.400, 0.450)
 
 var phase := 0.30
+var rain := 0.0
 var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: ShaderMaterial
@@ -62,7 +64,8 @@ func _apply() -> void:
 			from = Vector3(cos(ang), absf(alt), -0.32).normalized()
 		# A luz sai pelo -Z do nó: o -Z precisa apontar do sol para o chão (-from).
 		sun.global_transform = Transform3D(Basis.looking_at(-from, Vector3.UP), Vector3.ZERO)
-		sun.light_energy = lerpf(0.22, 1.30, day)
+		# De noite a lua ilumina mais para a cena não sumir no escuro.
+		sun.light_energy = lerpf(0.40, 1.30, day) * (1.0 - rain * 0.45)
 		sun.light_color = Color(0.58, 0.68, 1.0).lerp(Color(1.0, 0.94, 0.84), day)
 		# Pôr do sol: a luz fica laranja quando o sol está baixo.
 		var warm := clampf(1.0 - alt * 3.0, 0.0, 1.0) * day
@@ -77,16 +80,30 @@ func _apply() -> void:
 		sky_mat.set_shader_parameter("cloud_light", CLOUD_LIGHT_NIGHT.lerp(CLOUD_LIGHT_DAY, day))
 		sky_mat.set_shader_parameter("sun_color", Color(1.0, 0.86, 0.68))
 		sky_mat.set_shader_parameter("sun_dir", to_sun)
-		sky_mat.set_shader_parameter("sun_strength", clampf(day * 1.1, 0.0, 1.0))
+		sky_mat.set_shader_parameter("sun_strength", clampf(day * 1.1, 0.0, 1.0) * (1.0 - rain * 0.75))
+		sky_mat.set_shader_parameter("cloud_cover", 0.72 + rain * 0.22)
+	# Chuva: período de 30 a 80 segundos por dia, em horário que muda a cada dia.
+	var total_t := phase * DAY_LENGTH
+	var day_i := int(floor(total_t / DAY_LENGTH))
+	var frac := phase
+	var r1 := _hash_day(day_i, 1)
+	var r2 := _hash_day(day_i, 2)
+	var rain_start := 0.34 + r1 * 0.50
+	var rain_len := 0.08 + r2 * 0.09
+	rain = 0.0
+	if frac >= rain_start and frac <= rain_start + rain_len:
+		var u := (frac - rain_start) / rain_len
+		rain = clampf(sin(u * PI) * 1.6, 0.0, 1.0)
 	if env != null:
-		env.ambient_light_energy = lerpf(0.58, 1.0, day)
+		env.ambient_light_energy = lerpf(0.74, 1.0, day)
 		var fog_col := FOG_NIGHT.lerp(FOG_DAY, day).lerp(FOG_DUSK, warm2 * 0.45)
+		fog_col = fog_col.lerp(FOG_RAIN, rain * 0.55)
 		env.fog_light_color = fog_col
-		# Névoa de chuva: mais fechada de madrugada e ao anoitecer.
-		env.fog_density = lerpf(0.00048, 0.00058, day)
+		# Névoa de chuva: mais fechada de madrugada, ao anoitecer e na chuva.
+		env.fog_density = lerpf(0.00048, 0.00058, day) * (1.0 + rain * 0.55)
 		# O horizonte funde com o céu fechado, sem faixa azul no meio.
 		env.fog_sky_affect = lerpf(0.62, 0.70, day)
-		mist = clampf(1.0 - day + warm2 * 0.35, 0.0, 1.0)
+		mist = clampf(1.0 - day + warm2 * 0.35 + rain * 0.45, 0.0, 1.0)
 	# Lampiões: acendem no crepúsculo e ficam fortes à noite.
 	_lamp_energy = 1.0 - smoothstep(0.30, 0.78, day)
 	for l in _lamps:
@@ -98,6 +115,22 @@ func register_lamp(light: OmniLight3D, base_energy: float) -> void:
 	light.set_meta("base_energy", base_energy)
 	light.light_energy = base_energy * _lamp_energy
 	_lamps.append(light)
+
+
+func _hash_day(d: int, k: int) -> float:
+	var x := sin(float(d) * 12.9898 + float(k) * 78.233) * 43758.5453
+	return x - floor(x)
+
+
+# Dorme até o amanhecer: o dia recomeça às 7h.
+func sleep_until_morning() -> void:
+	if phase > 0.55 or phase < 0.2:
+		phase = 0.295
+	_apply()
+
+
+func is_night() -> bool:
+	return day_factor < 0.35
 
 
 func time_text() -> String:

@@ -54,8 +54,8 @@ static func ground_material() -> StandardMaterial3D:
 		for x in range(size):
 			var n1 := _fbm(float(x) * 0.09, float(y) * 0.09)
 			var n2 := _vnoise(float(x) * 0.47, float(y) * 0.47)
-			var v := clampf(0.74 + n1 * 0.24 + (n2 - 0.5) * 0.12, 0.52, 1.0)
-			img.set_pixel(x, y, Color(v * 0.97, v, v * 0.92))
+			var v := clampf(0.88 + n1 * 0.14 + (n2 - 0.5) * 0.08, 0.78, 1.0)
+			img.set_pixel(x, y, Color(v * 0.98, v, v * 0.94))
 			var r := clampf(0.72 + (1.0 - n1) * 0.26, 0.0, 1.0)
 			rough_img.set_pixel(x, y, Color(r, r, r))
 	var mat := StandardMaterial3D.new()

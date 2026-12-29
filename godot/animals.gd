@@ -10,6 +10,7 @@ const KINDS := {
 	"cervo": {"body": Color(0.62, 0.44, 0.28), "head": Color(0.55, 0.39, 0.25), "size": Vector3(0.62, 0.78, 1.55), "speed": 1.9, "head_size": 0.22, "ears": 0.30},
 	"javali": {"body": Color(0.34, 0.29, 0.26), "head": Color(0.28, 0.24, 0.22), "size": Vector3(0.66, 0.70, 1.30), "speed": 1.6, "head_size": 0.25, "ears": 0.14},
 	"coelho": {"body": Color(0.78, 0.72, 0.64), "head": Color(0.74, 0.68, 0.60), "size": Vector3(0.28, 0.30, 0.46), "speed": 2.2, "head_size": 0.13, "ears": 0.36},
+	"cavalo": {"body": Color(0.44, 0.30, 0.19), "head": Color(0.36, 0.24, 0.15), "size": Vector3(0.78, 1.0, 2.05), "speed": 2.6, "head_size": 0.26, "ears": 0.20},
 }
 
 var terrain: Node3D
@@ -29,7 +30,7 @@ func _spawn_animals() -> void:
 	var kinds := KINDS.keys()
 	var centers: Array = terrain.CENTERS.values()
 	for c in centers:
-		var count := rng.randi_range(2, 4)
+		var count := rng.randi_range(1, 2)
 		for i in range(count):
 			var a := rng.randf_range(0.0, TAU)
 			var r := rng.randf_range(18.0, 70.0)
@@ -40,6 +41,32 @@ func _spawn_animals() -> void:
 				continue
 			var kind := String(kinds[rng.randi_range(0, kinds.size() - 1)])
 			_make_animal(kind, Vector3(x, y, z))
+	# Animais garantidos perto de cada vila: ovelha e galinha em todos os reinos,
+	# e cavalo em três reinos para o jogador sempre achar.
+	var realm_names := ["Guilherme", "Lincoln", "Taracha", "Tadeu", "Matheus", "Isaac", "Silas"]
+	for i in range(realm_names.size()):
+		var c2: Vector2 = terrain.CENTERS[realm_names[i]]
+		var a1 := float(i) * 1.3 + 0.4
+		_place_near(c2, "ovelha", a1, 12.0)
+		_place_near(c2, "galinha", a1 + 1.5, 10.0)
+		if i == 3 or i == 5 or i == 0:
+			_place_near(c2, "cavalo", a1 + 3.0, 14.0)
+
+
+func _place_near(center: Vector2, kind: String, ang: float, dist: float) -> void:
+	for k in range(8):
+		var a := ang + float(k) * 0.8
+		for j in range(6):
+			var r := dist + float(j) * 9.0
+			var x := center.x + cos(a) * r
+			var z := center.y + sin(a) * r
+			var y: float = terrain.terrain_height(x, z)
+			if y < 1.8:
+				continue
+			if not terrain.point_in_poly(x, z, terrain.CONTINENT):
+				continue
+			_make_animal(kind, Vector3(x, y, z))
+			return
 
 
 func _mat(c: Color, rough: float = 0.9) -> StandardMaterial3D:
@@ -174,6 +201,8 @@ func _make_animal(kind: String, pos: Vector3) -> void:
 		"base_y": pos.y,
 		"speed": float(info["speed"]),
 		"radius": maxf(size.x, size.z) * 0.45 + 0.15,
+		"ready": 0.0,
+		"mounted": false,
 	})
 
 
@@ -188,6 +217,10 @@ func _wander_point(home: Vector3) -> Vector3:
 
 func _process(delta: float) -> void:
 	for a in _animals:
+		if float(a["ready"]) > 0.0:
+			a["ready"] = float(a["ready"]) - delta
+		if bool(a["mounted"]):
+			continue
 		var node: Node3D = a["node"]
 		if not is_instance_valid(node):
 			continue
@@ -228,10 +261,99 @@ func _process(delta: float) -> void:
 		node.position.y = float(a["base_y"]) + absf(sin(phase)) * 0.045
 
 
+# Animal mais próximo que o jogador pode usar (ovelha, galinha ou cavalo).
+func nearest_actor(p: Vector3, radius: float) -> Dictionary:
+	var best := {}
+	var best_d := radius
+	for a in _animals:
+		var kind: String = a["kind"]
+		if kind != "ovelha" and kind != "galinha" and kind != "cavalo":
+			continue
+		if bool(a["mounted"]):
+			continue
+		var node: Node3D = a["node"]
+		if not is_instance_valid(node):
+			continue
+		var d := Vector2(node.position.x - p.x, node.position.z - p.z).length()
+		if d < best_d and absf(node.position.y - p.y) < 4.0:
+			best_d = d
+			best = a
+	return best
+
+
+# Tosquia a ovelha mais próxima. Devolve true se ainda tinha lã.
+func shear(p: Vector3, radius: float) -> bool:
+	for a in _animals:
+		if String(a["kind"]) != "ovelha" or bool(a["mounted"]) or float(a["ready"]) > 0.0:
+			continue
+		var node: Node3D = a["node"]
+		if not is_instance_valid(node):
+			continue
+		if Vector2(node.position.x - p.x, node.position.z - p.z).length() > radius:
+			continue
+		if absf(node.position.y - p.y) > 4.0:
+			continue
+		a["ready"] = 30.0
+		return true
+	return false
+
+
+# Recolhe o ovo da galinha mais próxima. Devolve true se achou ovo.
+func take_egg(p: Vector3, radius: float) -> bool:
+	for a in _animals:
+		if String(a["kind"]) != "galinha" or bool(a["mounted"]) or float(a["ready"]) > 0.0:
+			continue
+		var node: Node3D = a["node"]
+		if not is_instance_valid(node):
+			continue
+		if Vector2(node.position.x - p.x, node.position.z - p.z).length() > radius:
+			continue
+		if absf(node.position.y - p.y) > 4.0:
+			continue
+		a["ready"] = 14.0
+		return true
+	return false
+
+
+# Monta o cavalo mais próximo. Devolve o nó do cavalo ou null.
+func mount_near(p: Vector3, radius: float) -> Node3D:
+	for a in _animals:
+		if String(a["kind"]) != "cavalo" or bool(a["mounted"]):
+			continue
+		var node: Node3D = a["node"]
+		if not is_instance_valid(node):
+			continue
+		if Vector2(node.position.x - p.x, node.position.z - p.z).length() > radius:
+			continue
+		if absf(node.position.y - p.y) > 4.0:
+			continue
+		return node
+	return null
+
+
+func set_mounted(node: Node3D, on: bool) -> void:
+	for a in _animals:
+		if a["node"] == node:
+			a["mounted"] = on
+
+
+func _anim_idle(a: Dictionary, delta: float) -> void:
+	var head: Node3D = a["head"]
+	var legs: Array = a["legs"]
+	var phase: float = float(a["phase"]) + delta * 1.2
+	a["phase"] = phase
+	if is_instance_valid(head):
+		head.rotation.y = sin(phase) * 0.35
+	for k in range(legs.size()):
+		legs[k].rotation.x = lerp_angle(legs[k].rotation.x, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+
+
 # O jogador não atravessa os animais.
 func resolve_collision(p: Vector3, radius: float) -> Vector3:
 	var out := p
 	for a in _animals:
+		if bool(a["mounted"]):
+			continue
 		var node: Node3D = a["node"]
 		if not is_instance_valid(node):
 			continue

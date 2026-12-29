@@ -435,6 +435,9 @@ func _build_ground() -> void:
 			var shade := 0.86 + clampf(y, 0.0, 8.0) * 0.015 \
 				+ (_noise2(x * 0.09, z * 0.09) - 0.5) * 0.14
 			col = Color(col.r * shade, col.g * shade, col.b * shade)
+			# Clareia o chão: a textura PBR multiplica a cor dos vértices e
+			# deixava o terreno escuro de mais à luz do sol.
+			col = Color(minf(1.0, col.r * 1.28 + 0.05), minf(1.0, col.g * 1.28 + 0.05), minf(1.0, col.b * 1.26 + 0.05))
 			colors[k] = col
 
 	for j in range(_nz):

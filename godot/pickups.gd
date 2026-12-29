@@ -127,13 +127,13 @@ func _process(delta: float) -> void:
 
 
 # Recolhe os itens ao alcance. Devolve a lista de tipos recolhidos.
-func collect_near(p: Vector3) -> Array:
+func collect_near(p: Vector3, reach: float = REACH) -> Array:
 	var got: Array = []
 	for it in _items:
 		if bool(it["collected"]):
 			continue
 		var pos: Vector3 = it["pos"]
-		if Vector2(pos.x - p.x, pos.z - p.z).length() > REACH:
+		if Vector2(pos.x - p.x, pos.z - p.z).length() > reach:
 			continue
 		if absf(pos.y - (p.y + 0.9)) > 3.0:
 			continue
