@@ -28,36 +28,30 @@ jobs:
           sudo mv /tmp/godotdir/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
           sudo chmod +x /usr/local/bin/godot
 
-      - name: Gerar PCK
+      - name: Configurar editor settings
+        run: |
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.3.tres <<EOF
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "/usr/local/lib/android/sdk"
+export/android/java_sdk_path = "$JAVA_HOME"
+EOF
+          echo "JAVA_HOME=$JAVA_HOME"
+
+      - name: Tentar export real (verbose)
         run: |
           cd godot
           mkdir -p build
-          godot --headless --export-pack "Android" build/SeteReinos-Godot.pck
-          ls -lh build/SeteReinos-Godot.pck
-
-      - name: Empacotar APK a partir do template
-        run: |
-          rm -rf /tmp/tplapk && mkdir /tmp/tplapk
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
-          mkdir -p /tmp/tplapk/assets
-          cp godot/build/SeteReinos-Godot.pck /tmp/tplapk/assets/main.pck
-          cd /tmp/tplapk && zip -q -0 -r /tmp/SeteReinos-Godot-unsigned.apk .
-          # alinhar resources.arsc em 4 bytes (exigido pelo Android 11+)
-          ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
-          $ZIPALIGN -p 4 /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot-aligned.apk
-          mv /tmp/SeteReinos-Godot-aligned.apk /tmp/SeteReinos-Godot-unsigned.apk
-          # gerar keystore de debug e assinar
-          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2>/dev/null
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore /tmp/debug.keystore -storepass android -keypass android /tmp/SeteReinos-Godot-unsigned.apk androiddebugkey
-          mv /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot.apk
-          ls -lh /tmp/SeteReinos-Godot.apk
+          godot --headless --verbose --export-debug "Android" build/SeteReinos-Godot.apk 2>&1 | tail -40
+          ls -lh build/SeteReinos-Godot.apk 2>&1 || true
 
       - name: Publicar release
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v6.0.0
           name: Sete Reinos (Godot) 6.0.0
-          files: /tmp/SeteReinos-Godot.apk
+          files: godot/build/SeteReinos-Godot.apk
           overwrite_files: true
