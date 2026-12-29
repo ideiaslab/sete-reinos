@@ -39,13 +39,8 @@ jobs:
       - name: Configurar SDK Android/Java no Godot
         run: |
           mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.tres <<EOF
-[gd_resource type="EditorSettings" format=3]
-
-[resource]
-export/android/android_sdk_path = "/usr/local/lib/android/sdk"
-export/android/java_sdk_path = "$JAVA_HOME"
-EOF
+          printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' 'export/android/android_sdk_path = "/usr/local/lib/android/sdk"' "export/android/java_sdk_path = \"$JAVA_HOME\"" > ~/.config/godot/editor_settings-4.tres
+          cat ~/.config/godot/editor_settings-4.tres
           echo "JAVA_HOME=$JAVA_HOME"
 
       - name: Exportar APK
@@ -60,4 +55,3 @@ EOF
           tag_name: v6.0.0
           name: Sete Reinos (Godot) 6.0.0
           files: godot/build/SeteReinos-Godot.apk
-EOF
