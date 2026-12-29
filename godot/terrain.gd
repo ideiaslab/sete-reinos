@@ -466,8 +466,8 @@ func _build_ground() -> void:
 
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
-	# As cores do mapa foram feitas no jogo Web, que trata os valores como lineares.
-	material.vertex_color_is_srgb = false
+	# As cores do mapa foram feitas no jogo Web e seguem o espaço sRGB.
+	material.vertex_color_is_srgb = true
 	material.roughness = 0.95
 	material.metallic = 0.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -476,6 +476,8 @@ func _build_ground() -> void:
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = "Ground"
 	mesh_instance.mesh = mesh
+	# O chão não projeta sombra: evita listras de auto-sombra e poupa o celular.
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh_instance)
 
 	var body := StaticBody3D.new()

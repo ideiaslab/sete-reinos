@@ -4,11 +4,11 @@ extends Node
 
 const DAY_LENGTH := 420.0
 const SKY_TOP_DAY := Color(0.243, 0.412, 0.667)
-const SKY_TOP_NIGHT := Color(0.030, 0.045, 0.110)
+const SKY_TOP_NIGHT := Color(0.045, 0.065, 0.160)
 const SKY_HORIZON_DAY := Color(0.851, 0.780, 0.690)
-const SKY_HORIZON_NIGHT := Color(0.075, 0.095, 0.180)
+const SKY_HORIZON_NIGHT := Color(0.105, 0.135, 0.245)
 const FOG_DAY := Color(0.729, 0.769, 0.831)
-const FOG_NIGHT := Color(0.090, 0.115, 0.200)
+const FOG_NIGHT := Color(0.115, 0.145, 0.245)
 
 var phase := 0.30
 var sun: DirectionalLight3D
@@ -35,22 +35,27 @@ func _process(delta: float) -> void:
 func _apply() -> void:
 	var ang := (phase - 0.25) * TAU
 	var alt := sin(ang)
-	var day := clampf((alt + 0.12) / 1.12, 0.0, 1.0)
+	# Sobe rápido de manhã e desce devagar à tarde, com crepúsculo curto.
+	var day := clampf((alt + 0.08) / 0.5, 0.0, 1.0)
+	day = day * day * (3.0 - 2.0 * day)
 	var dir := Vector3(cos(ang), alt, -0.32).normalized()
 	if sun != null:
 		# A luz viaja no -Z do nó; o nó aponta para o sol.
 		sun.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3.ZERO)
-		sun.light_energy = lerpf(0.10, 1.45, day)
-		sun.light_color = Color(0.55, 0.63, 1.0).lerp(Color(1.0, 0.94, 0.84), day)
+		sun.light_energy = lerpf(0.22, 1.35, day)
+		sun.light_color = Color(0.58, 0.68, 1.0).lerp(Color(1.0, 0.94, 0.84), day)
+		# Pôr do sol: a luz fica laranja quando o sol está baixo.
+		var warm := clampf(1.0 - alt * 3.0, 0.0, 1.0) * day
+		sun.light_color = sun.light_color.lerp(Color(1.0, 0.66, 0.42), warm * 0.7)
 	if sky_mat != null:
 		sky_mat.sky_top_color = SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, day)
 		sky_mat.sky_horizon_color = SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, day)
 		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 		sky_mat.ground_bottom_color = Color(0.18, 0.24, 0.33).lerp(Color(0.04, 0.05, 0.09), 1.0 - day)
 	if env != null:
-		env.ambient_light_energy = lerpf(0.45, 1.25, day)
+		env.ambient_light_energy = lerpf(0.62, 1.0, day)
 		env.fog_light_color = FOG_NIGHT.lerp(FOG_DAY, day)
-		env.fog_density = lerpf(0.00034, 0.00022, day)
+		env.fog_density = lerpf(0.00036, 0.00028, day)
 
 
 func time_text() -> String:

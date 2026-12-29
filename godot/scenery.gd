@@ -3,8 +3,8 @@ extends Node3D
 # Árvores e mato do continente. Tudo em MultiMesh: poucas chamadas de desenho,
 # o que ajuda no celular. A árvore cortada tomba com animação e volta a crescer.
 
-const GRASS_COUNT := 4200
-const GRASS_RADIUS := 95.0
+const GRASS_COUNT := 7000
+const GRASS_RADIUS := 70.0
 const CHOP_DIST := 3.4
 const REGROW_TIME := 45.0
 
@@ -71,7 +71,7 @@ func _build_trees() -> void:
 	var crown_mat := StandardMaterial3D.new()
 	crown_mat.albedo_color = Color(1, 1, 1)
 	crown_mat.vertex_color_use_as_albedo = true
-	crown_mat.vertex_color_is_srgb = false
+	crown_mat.vertex_color_is_srgb = true
 	crown_mat.roughness = 0.9
 	crown_mesh.material = crown_mat
 
@@ -110,14 +110,14 @@ func _tree_spots() -> Array:
 	var centers: Array = terrain.CENTERS.values()
 	var clusters := 0
 	var tries := 0
-	while clusters < 64 and tries < 6000:
+	while clusters < 88 and tries < 9000:
 		tries += 1
 		var cx := rng.randf_range(-1600.0, 1400.0)
 		var cz := rng.randf_range(-740.0, 770.0)
 		if not terrain.point_in_poly(cx, cz, terrain.CONTINENT):
 			continue
 		var ch: float = terrain.terrain_height(cx, cz)
-		if ch < 2.0 or ch > 42.0:
+		if ch < 2.0:
 			continue
 		var blocked := false
 		for c in centers:
@@ -136,7 +136,7 @@ func _tree_spots() -> Array:
 			if not terrain.point_in_poly(x, z, terrain.CONTINENT):
 				continue
 			var h: float = terrain.terrain_height(x, z)
-			if h < 1.6 or h > 44.0:
+			if h < 1.6:
 				continue
 			spots.append({
 				"x": x,
@@ -145,6 +145,33 @@ func _tree_spots() -> Array:
 				"s": rng.randf_range(0.75, 1.5),
 				"yaw": rng.randf_range(0.0, TAU),
 			})
+
+	# Bosques perto de cada reino: o jogador sempre vê árvores ao começar.
+	for c in centers:
+		for k in range(7):
+			var a2 := rng.randf_range(0.0, TAU)
+			var r2 := rng.randf_range(35.0, 240.0)
+			var bx: float = c.x + cos(a2) * r2
+			var bz: float = c.y + sin(a2) * r2
+			if not terrain.point_in_poly(bx, bz, terrain.CONTINENT):
+				continue
+			for j in range(rng.randi_range(5, 10)):
+				var a3 := rng.randf_range(0.0, TAU)
+				var r3 := sqrt(rng.randf()) * 26.0
+				var tx := bx + cos(a3) * r3
+				var tz := bz + sin(a3) * r3
+				if not terrain.point_in_poly(tx, tz, terrain.CONTINENT):
+					continue
+				var th: float = terrain.terrain_height(tx, tz)
+				if th < 1.6:
+					continue
+				spots.append({
+					"x": tx,
+					"y": th - 0.2,
+					"z": tz,
+					"s": rng.randf_range(0.8, 1.5),
+					"yaw": rng.randf_range(0.0, TAU),
+				})
 	return spots
 
 
@@ -221,14 +248,14 @@ func chop_near(p: Vector3) -> int:
 func _build_grass() -> void:
 	var blade := CylinderMesh.new()
 	blade.top_radius = 0.02
-	blade.bottom_radius = 0.17
-	blade.height = 0.85
-	blade.radial_segments = 3
+	blade.bottom_radius = 0.2
+	blade.height = 1.1
+	blade.radial_segments = 4
 	blade.rings = 1
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1, 1, 1)
 	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = false
+	mat.vertex_color_is_srgb = true
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	blade.material = mat
@@ -269,10 +296,13 @@ func _scatter_grass(cx: float, cz: float) -> void:
 		var y: float = terrain.height_fast(x, z)
 		var s := 0.7 + rng.randf() * 0.9
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), Vector3(x, y - 0.1, z))
-		if y < 1.3 or y > 34.0:
+		if y < 1.3 or y > 160.0:
 			xf = Transform3D(Basis().scaled(Vector3(0.01, 0.01, 0.01)), Vector3(0.0, -50.0, 0.0))
 		_grass_mm.set_instance_transform(i, xf)
-		var col := Color(0.26, 0.46, 0.22).lerp(Color(0.52, 0.56, 0.28), rng.randf() * 0.8)
+		var col := Color(0.30, 0.50, 0.24).lerp(Color(0.56, 0.58, 0.28), rng.randf() * 0.8)
 		if y < 2.6:
-			col = col.lerp(Color(0.62, 0.60, 0.40), 0.55)
+			col = col.lerp(Color(0.66, 0.62, 0.42), 0.55)
+		# Nas alturas o mato fica mais seco e escuro.
+		if y > 40.0:
+			col = col.lerp(Color(0.40, 0.38, 0.30), clampf((y - 40.0) / 50.0, 0.0, 0.65))
 		_grass_mm.set_instance_color(i, col)

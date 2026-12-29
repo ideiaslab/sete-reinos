@@ -87,7 +87,7 @@ func _build_meshes() -> void:
 	box.size = Vector3(1.0, 1.0, 1.0)
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.vertex_color_use_as_albedo = true
-	wall_mat.vertex_color_is_srgb = false
+	wall_mat.vertex_color_is_srgb = true
 	wall_mat.roughness = 0.9
 	box.material = wall_mat
 
@@ -95,7 +95,7 @@ func _build_meshes() -> void:
 	roof_mesh.size = Vector3(1.0, 1.0, 1.0)
 	var roof_mat := StandardMaterial3D.new()
 	roof_mat.vertex_color_use_as_albedo = true
-	roof_mat.vertex_color_is_srgb = false
+	roof_mat.vertex_color_is_srgb = true
 	roof_mat.roughness = 0.85
 	roof_mesh.material = roof_mat
 
