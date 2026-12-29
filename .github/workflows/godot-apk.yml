@@ -44,6 +44,17 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "/usr/local/lib/android/sdk"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.local/share/godot/keystores/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$HOME" > $HOME/.config/godot/editor_settings-4.3.tres
           head -8 $HOME/.config/godot/editor_settings-4.3.tres
 
+      - name: Chave de assinatura fixa
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Falta o segredo ANDROID_KEYSTORE_BASE64" >&2
+            exit 1
+          fi
+          mkdir -p build
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > build/freebuff-release.keystore
+
       - name: Exportar APK via Godot
         run: |
           cd godot
@@ -51,11 +62,19 @@ jobs:
           godot --headless --export-debug "Android" build/SeteReinos-Godot.apk
           ls -lh build/SeteReinos-Godot.apk
 
-      - name: Verificar alinhamento
+      - name: Alinhar e assinar APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
-          $ZIPALIGN -c -v 4 godot/build/SeteReinos-Godot.apk 2>&1 | tail -5
-          echo 'Verificacao de alinhamento concluida'
+          APK=godot/build/SeteReinos-Godot.apk
+          $ZIPALIGN -p 4 "$APK" /tmp/SeteReinos-Godot-aligned.apk
+          mv /tmp/SeteReinos-Godot-aligned.apk "$APK"
+          $ZIPALIGN -c -v 4 "$APK" 2>&1 | tail -3
+          APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name apksigner | head -1)
+          $APKSIGNER sign --ks build/freebuff-release.keystore --ks-pass pass:"$ANDROID_KEYSTORE_PASSWORD" --key-pass pass:"$ANDROID_KEYSTORE_PASSWORD" --ks-key-alias "$ANDROID_KEY_ALIAS" "$APK"
+          $APKSIGNER verify -v "$APK" 2>&1 | tail -15
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
