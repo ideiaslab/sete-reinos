@@ -43,7 +43,11 @@ jobs:
           unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
           mkdir -p /tmp/tplapk/assets
           cp godot/build/SeteReinos-Godot.pck /tmp/tplapk/assets/main.pck
-          cd /tmp/tplapk && zip -q -r /tmp/SeteReinos-Godot.apk .
+          cd /tmp/tplapk && zip -q -r /tmp/SeteReinos-Godot-unsigned.apk .
+          # gerar keystore de debug e assinar
+          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2>/dev/null
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore /tmp/debug.keystore -storepass android -keypass android /tmp/SeteReinos-Godot-unsigned.apk androiddebugkey
+          mv /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot.apk
           ls -lh /tmp/SeteReinos-Godot.apk
 
       - name: Publicar release
