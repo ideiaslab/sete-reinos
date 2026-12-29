@@ -26,43 +26,35 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godotdir
           sudo mv /tmp/godotdir/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
           sudo chmod +x /usr/local/bin/godot
+          godot --version
 
-      - name: Gerar PCK
+      - name: Instalar templates de exportacao
+        run: |
+          mkdir -p $HOME/.local/share/godot/export_templates/4.3.stable
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          cp /tmp/tpl/templates/* $HOME/.local/share/godot/export_templates/4.3.stable/
+          ls $HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk
+
+      - name: Configurar editor settings (SDK/keystore)
+        run: |
+          mkdir -p $HOME/.config/godot
+          mkdir -p $HOME/.local/share/godot/keystores
+          keytool -genkeypair -v -keystore $HOME/.local/share/godot/keystores/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2>/dev/null
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "/usr/local/lib/android/sdk"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.local/share/godot/keystores/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$HOME" > $HOME/.config/godot/editor_settings-4.3.tres
+          head -8 $HOME/.config/godot/editor_settings-4.3.tres
+
+      - name: Exportar APK via Godot
         run: |
           cd godot
           mkdir -p build
-          godot --headless --export-pack "Android" build/SeteReinos-Godot.pck
-          ls -lh build/SeteReinos-Godot.pck
+          godot --headless --export-debug "Android" build/SeteReinos-Godot.apk
+          ls -lh build/SeteReinos-Godot.apk
 
-      - name: Empacotar APK a partir do template
+      - name: Verificar alinhamento
         run: |
-          rm -rf /tmp/tplapk && mkdir /tmp/tplapk
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
-          # copiar template APK e adicionar PCK preservando compressao original
-          cp /tmp/tpl/templates/android_debug.apk /tmp/SeteReinos-Godot-unsigned.apk
-          mkdir -p /tmp/pckdir/assets
-          cp godot/build/SeteReinos-Godot.pck /tmp/pckdir/assets/main.pck
-          cd /tmp/pckdir && zip -u /tmp/SeteReinos-Godot-unsigned.apk assets/main.pck
-          # alinhar em 4 bytes (zipalign preserva compressao)
           ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
-          $ZIPALIGN -p 4 /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot-aligned.apk
-          mv /tmp/SeteReinos-Godot-aligned.apk /tmp/SeteReinos-Godot-unsigned.apk
-          ls -lh /tmp/SeteReinos-Godot-unsigned.apk
-
-      - name: Assinar APK
-        run: |
-          # criar keystore de debug
-          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2>/dev/null
-          # assinar com apksigner (preserva alinhamento de 4 bytes)
-          APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name apksigner | head -1)
-          $APKSIGNER sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android /tmp/SeteReinos-Godot-unsigned.apk
-          mv /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot.apk
-          ls -lh /tmp/SeteReinos-Godot.apk
-          # verificar alinhamento com zipalign
-          ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
-          $ZIPALIGN -c -v 4 /tmp/SeteReinos-Godot.apk 2>&1 | grep -i 'resources.arsc'
+          $ZIPALIGN -c -v 4 godot/build/SeteReinos-Godot.apk 2>&1 | tail -5
           echo 'Verificacao de alinhamento concluida'
 
       - name: Publicar release
@@ -70,5 +62,5 @@ jobs:
         with:
           tag_name: v6.0.0
           name: Sete Reinos (Godot) 6.0.0
-          files: /tmp/SeteReinos-Godot.apk
+          files: godot/build/SeteReinos-Godot.apk
           overwrite_files: true
