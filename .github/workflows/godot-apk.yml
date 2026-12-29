@@ -43,7 +43,7 @@ jobs:
           unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
           mkdir -p /tmp/tplapk/assets
           cp godot/build/SeteReinos-Godot.pck /tmp/tplapk/assets/main.pck
-          cd /tmp/tplapk && zip -q -r /tmp/SeteReinos-Godot-unsigned.apk .
+          cd /tmp/tplapk && zip -q -0 -r /tmp/SeteReinos-Godot-unsigned.apk .
           # alinhar resources.arsc em 4 bytes (exigido pelo Android 11+)
           ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
           $ZIPALIGN -p 4 /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot-aligned.apk
