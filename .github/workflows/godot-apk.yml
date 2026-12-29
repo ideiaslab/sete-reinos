@@ -44,7 +44,8 @@ EOF
         run: |
           cd godot
           mkdir -p build
-          godot --headless --verbose --export-debug "Android" build/SeteReinos-Godot.apk 2>&1 | tail -40
+          godot --headless --verbose --export-debug "Android" build/SeteReinos-Godot.apk > /tmp/export.log 2>&1 || true
+          cat /tmp/export.log | grep -i "ERROR\|configuration\|sdk\|template" | head -40
           ls -lh build/SeteReinos-Godot.apk 2>&1 || true
 
       - name: Publicar release
