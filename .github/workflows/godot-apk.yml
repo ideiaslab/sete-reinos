@@ -52,10 +52,24 @@ jobs:
 
       - name: Assinar APK
         run: |
+          # criar keystore de debug
           keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" 2>/dev/null
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore /tmp/debug.keystore -storepass android -keypass android /tmp/SeteReinos-Godot-unsigned.apk androiddebugkey
+          # assinar com apksigner (preserva alinhamento de 4 bytes)
+          APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name apksigner | head -1)
+          $APKSIGNER sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android /tmp/SeteReinos-Godot-unsigned.apk
           mv /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot.apk
           ls -lh /tmp/SeteReinos-Godot.apk
+          # verificar alinhamento
+          python3 -c "
+import zipfile
+z = zipfile.ZipFile('/tmp/SeteReinos-Godot.apk')
+info = z.getinfo('resources.arsc')
+print('resources.arsc compress_type:', info.compress_type, '(0=STORED)')
+print('resources.arsc header_offset %% 4:', info.header_offset %% 4, '(deve ser 0)')
+assert info.compress_type == 0, 'resources.arsc esta comprimido!'
+assert info.header_offset % 4 == 0, 'resources.arsc nao alinhado!'
+print('OK: resources.arsc esta STORED e alinhado')
+"
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
