@@ -42,4 +42,3 @@ jobs:
           tag_name: v6.0.0
           name: Sete Reinos (Godot) 6.0.0
           files: godot/build/SeteReinos-Godot.apk
-EOF
