@@ -504,6 +504,29 @@ func _build_ground() -> void:
 	add_child(sea_body)
 
 
+# Altura tirada da grade pronta: bem mais rápida que terrain_height (usada no mato).
+func height_fast(x: float, z: float) -> float:
+	if _heights.size() == 0:
+		return terrain_height(x, z)
+	var vx := _nx + 1
+	var fx := clampf((x - _min_x) / STEP, 0.0, float(_nx) - 0.001)
+	var fz := clampf((z - _min_z) / STEP, 0.0, float(_nz) - 0.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - float(i)
+	var tz := fz - float(j)
+	var a := lerpf(_heights[j * vx + i], _heights[j * vx + i + 1], tx)
+	var b := lerpf(_heights[(j + 1) * vx + i], _heights[(j + 1) * vx + i + 1], tx)
+	return lerpf(a, b, tz)
+
+
+func region_at(x: float, z: float) -> String:
+	for r in REGIONS:
+		if point_in_poly(x, z, r["poly"]):
+			return r["name"]
+	return ""
+
+
 func _ground_color(x: float, z: float) -> Color:
 	for r in REGIONS:
 		if point_in_poly(x, z, r["poly"]):
