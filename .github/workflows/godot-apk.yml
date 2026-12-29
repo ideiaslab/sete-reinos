@@ -28,30 +28,28 @@ jobs:
           sudo mv /tmp/godotdir/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
           sudo chmod +x /usr/local/bin/godot
 
-      - name: Instalar export templates
-        run: |
-          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
-          unzip -q /tmp/templates.tpz -d /tmp/tpl
-          cp -r /tmp/tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
-          ls ~/.local/share/godot/export_templates/4.3.stable/
-
-      - name: Configurar SDK Android/Java no Godot
-        run: |
-          mkdir -p ~/.config/godot
-          printf '%s\n' '[gd_resource type="EditorSettings" format=3]' '' '[resource]' 'export/android/android_sdk_path = "/usr/local/lib/android/sdk"' "export/android/java_sdk_path = \"$JAVA_HOME\"" > ~/.config/godot/editor_settings-4.tres
-          cat ~/.config/godot/editor_settings-4.tres
-          echo "JAVA_HOME=$JAVA_HOME"
-
-      - name: Exportar APK
+      - name: Gerar PCK
         run: |
           cd godot
           mkdir -p build
-          godot --headless --verbose --export-debug "Android" build/SeteReinos-Godot.apk 2>&1 | tail -40
+          godot --headless --export-pack "Android" build/SeteReinos-Godot.pck
+          ls -lh build/SeteReinos-Godot.pck
+
+      - name: Empacotar APK a partir do template
+        run: |
+          rm -rf /tmp/tplapk && mkdir /tmp/tplapk
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
+          mkdir -p /tmp/tplapk/assets
+          cp godot/build/SeteReinos-Godot.pck /tmp/tplapk/assets/main.pck
+          cd /tmp/tplapk && zip -q -r /tmp/SeteReinos-Godot.apk .
+          ls -lh /tmp/SeteReinos-Godot.apk
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v6.0.0
           name: Sete Reinos (Godot) 6.0.0
-          files: godot/build/SeteReinos-Godot.apk
+          files: /tmp/SeteReinos-Godot.apk
+          overwrite_files: true
