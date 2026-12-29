@@ -1,4 +1,4 @@
-name: APK Sete Reinos (Godot)
+name: APK Sete Reinos (Godot) # v2
 
 on:
   workflow_dispatch:
