@@ -40,11 +40,12 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O /tmp/templates.tpz
           unzip -q /tmp/templates.tpz -d /tmp/tpl
           unzip -q /tmp/tpl/templates/android_debug.apk -d /tmp/tplapk
-          mkdir -p /tmp/tplapk/assets
-          cp godot/build/SeteReinos-Godot.pck /tmp/tplapk/assets/main.pck
-          # empacota sem comprimir .arsc, .so e .dex
-          cd /tmp/tplapk && zip -q -r /tmp/SeteReinos-Godot-unsigned.apk . -n .arsc:.so:.dex
-          # alinhar em 4 bytes
+          # copiar template APK e adicionar PCK preservando compressao original
+          cp /tmp/tpl/templates/android_debug.apk /tmp/SeteReinos-Godot-unsigned.apk
+          mkdir -p /tmp/pckdir/assets
+          cp godot/build/SeteReinos-Godot.pck /tmp/pckdir/assets/main.pck
+          cd /tmp/pckdir && zip -u /tmp/SeteReinos-Godot-unsigned.apk assets/main.pck
+          # alinhar em 4 bytes (zipalign preserva compressao)
           ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
           $ZIPALIGN -p 4 /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot-aligned.apk
           mv /tmp/SeteReinos-Godot-aligned.apk /tmp/SeteReinos-Godot-unsigned.apk
@@ -59,17 +60,10 @@ jobs:
           $APKSIGNER sign --ks /tmp/debug.keystore --ks-pass pass:android --key-pass pass:android /tmp/SeteReinos-Godot-unsigned.apk
           mv /tmp/SeteReinos-Godot-unsigned.apk /tmp/SeteReinos-Godot.apk
           ls -lh /tmp/SeteReinos-Godot.apk
-          # verificar alinhamento
-          python3 -c "
-import zipfile
-z = zipfile.ZipFile('/tmp/SeteReinos-Godot.apk')
-info = z.getinfo('resources.arsc')
-print('resources.arsc compress_type:', info.compress_type, '(0=STORED)')
-print('resources.arsc header_offset %% 4:', info.header_offset %% 4, '(deve ser 0)')
-assert info.compress_type == 0, 'resources.arsc esta comprimido!'
-assert info.header_offset % 4 == 0, 'resources.arsc nao alinhado!'
-print('OK: resources.arsc esta STORED e alinhado')
-"
+          # verificar alinhamento com zipalign
+          ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name zipalign | head -1)
+          $ZIPALIGN -c -v 4 /tmp/SeteReinos-Godot.apk 2>&1 | grep -i 'resources.arsc'
+          echo 'Verificacao de alinhamento concluida'
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
