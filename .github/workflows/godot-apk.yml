@@ -47,7 +47,7 @@ jobs:
         run: |
           cd godot
           mkdir -p build
-          godot --headless --export-debug "Android" build/SeteReinos-Godot.apk
+          godot --headless --verbose --export-debug "Android" build/SeteReinos-Godot.apk 2>&1 | tail -40
 
       - name: Publicar release
         uses: softprops/action-gh-release@v2
