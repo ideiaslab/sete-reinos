@@ -6,12 +6,15 @@ const JOY_R := 110.0
 const JOY_DEAD := 0.12
 const JUMP_R := 64.0
 const ACTION_R := 56.0
+const VIEW_R := 44.0
 
 var move := Vector2.ZERO
 var look_delta := Vector2.ZERO
 var jump_queued := false
 var action_queued := false
+var view_queued := false
 var action_label := ""
+var view_label := "3ª"
 
 var _joy_index := -1
 var _joy_center := Vector2.ZERO
@@ -40,6 +43,10 @@ func _action_center_now() -> Vector2:
 	return Vector2(size.x - JUMP_R - 52.0, size.y - JUMP_R * 2.0 - 88.0)
 
 
+func _view_center_now() -> Vector2:
+	return Vector2(size.x - JUMP_R - 52.0, size.y - JUMP_R * 2.0 - 88.0 - 112.0)
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -60,6 +67,10 @@ func _input(event: InputEvent) -> void:
 
 func _start(index: int, pos: Vector2) -> void:
 	_joy_center = _joy_center_now()
+	if pos.distance_to(_view_center_now()) < VIEW_R * 1.25:
+		view_queued = true
+		queue_redraw()
+		return
 	if action_label != "" and pos.distance_to(_action_center_now()) < ACTION_R * 1.2:
 		action_queued = true
 		queue_redraw()
@@ -129,4 +140,9 @@ func _draw() -> void:
 		var ab := _action_center_now()
 		draw_circle(ab, ACTION_R, Color(1.0, 0.86, 0.55, 0.28))
 		draw_arc(ab, ACTION_R, 0.0, TAU, 40, Color(1.0, 0.9, 0.65, 0.6), 3.0, true)
-		draw_string(font, ab + Vector2(-30.0, 7.0), action_label, HORIZONTAL_ALIGNMENT_CENTER, 60, 18, Color(1, 1, 1, 0.9))
+		draw_string(font, ab + Vector2(-40.0, 7.0), action_label, HORIZONTAL_ALIGNMENT_CENTER, 80, 17, Color(1, 1, 1, 0.9))
+	var vb := _view_center_now()
+	draw_circle(vb, VIEW_R, Color(1, 1, 1, 0.20))
+	draw_arc(vb, VIEW_R, 0.0, TAU, 36, ring, 3.0, true)
+	draw_string(font, vb + Vector2(-40.0, -2.0), "CÂMERA", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.80))
+	draw_string(font, vb + Vector2(-40.0, 19.0), view_label, HORIZONTAL_ALIGNMENT_CENTER, 80, 18, Color(1.0, 0.92, 0.70, 0.95))

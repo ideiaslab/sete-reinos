@@ -1,19 +1,19 @@
 extends Node3D
 
 # Árvores e mato do continente. Tudo em MultiMesh: poucas chamadas de desenho,
-# o que ajuda no celular. A árvore cortada tomba com animação e volta a crescer.
+# o que ajuda no celular. Há dois tipos de árvore (pinheiro e folhosa), com
+# tamanhos variados. A árvore cortada tomba com animação e volta a crescer.
 
 const GRASS_COUNT := 7000
 const GRASS_RADIUS := 70.0
-const CHOP_DIST := 3.4
+const CHOP_DIST := 3.8
 const REGROW_TIME := 45.0
 
 var terrain: Node3D
 var rng := RandomNumberGenerator.new()
 var _trees: Array = []
-var _trunk_mm: MultiMesh
-var _crown_a: MultiMesh
-var _crown_b: MultiMesh
+var _pine_parts: Array = []
+var _oak_parts: Array = []
 var _grass_mm: MultiMesh
 var _grass_center := Vector3(999999.0, 0.0, 0.0)
 var _player: Node3D
@@ -33,8 +33,7 @@ func _process(delta: float) -> void:
 	_keep_grass_near_player()
 
 
-# ---------- Árvores ----------
-func _new_multi(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
+func _new_multi(mesh: Mesh, count: int, colors: bool, shadows: bool = true) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = colors
@@ -42,52 +41,96 @@ func _new_multi(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	mm.instance_count = count
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
+	if not shadows:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 	return mm
 
 
+# ---------- Árvores ----------
 func _build_trees() -> void:
+	var pbr = load("res://pbr.gd")
 	var spots := _tree_spots()
-	var n := spots.size()
-	if n == 0:
+	if spots.size() == 0:
 		return
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.17
-	trunk_mesh.bottom_radius = 0.36
+	trunk_mesh.bottom_radius = 0.46
 	trunk_mesh.height = 5.0
-	trunk_mesh.radial_segments = 6
+	trunk_mesh.radial_segments = 7
 	trunk_mesh.rings = 1
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.36, 0.25, 0.16)
-	trunk_mat.roughness = 0.95
-	trunk_mesh.material = trunk_mat
+	trunk_mesh.material = pbr.bark_material()
 
-	var crown_mesh := SphereMesh.new()
-	crown_mesh.radius = 2.2
-	crown_mesh.height = 3.3
-	crown_mesh.radial_segments = 8
-	crown_mesh.rings = 4
-	var crown_mat := StandardMaterial3D.new()
-	crown_mat.albedo_color = Color(1, 1, 1)
-	crown_mat.vertex_color_use_as_albedo = true
-	crown_mat.vertex_color_is_srgb = true
-	crown_mat.roughness = 0.9
-	crown_mesh.material = crown_mat
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = Color(1, 1, 1)
+	leaf_mat.vertex_color_use_as_albedo = true
+	leaf_mat.vertex_color_is_srgb = true
+	leaf_mat.roughness = 0.9
 
-	var top_mesh := SphereMesh.new()
-	top_mesh.radius = 1.45
-	top_mesh.height = 2.4
-	top_mesh.radial_segments = 8
-	top_mesh.rings = 4
-	top_mesh.material = crown_mat
+	var cone_mesh := CylinderMesh.new()
+	cone_mesh.top_radius = 0.03
+	cone_mesh.bottom_radius = 1.0
+	cone_mesh.height = 1.0
+	cone_mesh.radial_segments = 8
+	cone_mesh.rings = 1
+	cone_mesh.material = leaf_mat
 
-	_trunk_mm = _new_multi(trunk_mesh, n, false)
-	_crown_a = _new_multi(crown_mesh, n, true)
-	_crown_b = _new_multi(top_mesh, n, true)
+	var blob_mesh := SphereMesh.new()
+	blob_mesh.radius = 1.0
+	blob_mesh.height = 1.6
+	blob_mesh.radial_segments = 8
+	blob_mesh.rings = 5
+	blob_mesh.material = leaf_mat
 
-	for i in range(n):
-		var s: Dictionary = spots[i]
+	# Separa os dois tipos de árvore e guarda o índice de cada uma.
+	var pines: Array = []
+	var oaks: Array = []
+	for s in spots:
+		if rng.randf() < 0.58:
+			s["kind"] = 0
+			s["slot"] = pines.size()
+			pines.append(s)
+		else:
+			s["kind"] = 1
+			s["slot"] = oaks.size()
+			oaks.append(s)
+
+	var pn := pines.size()
+	if pn > 0:
+		_pine_parts = [
+			_new_multi(trunk_mesh, pn, false),
+			_new_multi(cone_mesh, pn, true),
+			_new_multi(cone_mesh, pn, true),
+			_new_multi(cone_mesh, pn, true),
+		]
+		for i in range(pn):
+			var s: Dictionary = pines[i]
+			var leaf := Color(0.15, 0.33, 0.20).lerp(Color(0.26, 0.46, 0.25), rng.randf())
+			if float(s["y"]) > 30.0:
+				leaf = leaf.lerp(Color(0.24, 0.37, 0.30), 0.5)
+			_pine_parts[1].set_instance_color(i, leaf)
+			_pine_parts[2].set_instance_color(i, leaf.lightened(0.07))
+			_pine_parts[3].set_instance_color(i, leaf.lightened(0.14))
+
+	var on := oaks.size()
+	if on > 0:
+		_oak_parts = [
+			_new_multi(trunk_mesh, on, false),
+			_new_multi(blob_mesh, on, true),
+			_new_multi(blob_mesh, on, true),
+			_new_multi(blob_mesh, on, true),
+		]
+		for i in range(on):
+			var s: Dictionary = oaks[i]
+			var leaf := Color(0.25, 0.43, 0.18).lerp(Color(0.42, 0.55, 0.24), rng.randf())
+			if float(s["y"]) > 30.0:
+				leaf = leaf.lerp(Color(0.34, 0.45, 0.28), 0.5)
+			_oak_parts[1].set_instance_color(i, leaf.lightened(0.05))
+			_oak_parts[2].set_instance_color(i, leaf)
+			_oak_parts[3].set_instance_color(i, leaf.darkened(0.08))
+
+	for s in spots:
 		_trees.append({
 			"pos": Vector3(s["x"], s["y"], s["z"]),
 			"s": s["s"],
@@ -96,13 +139,10 @@ func _build_trees() -> void:
 			"state": 0,
 			"timer": 0.0,
 			"grow": 1.0,
+			"kind": int(s["kind"]),
+			"slot": int(s["slot"]),
 		})
-		var leaf := Color(0.24, 0.42, 0.20).lerp(Color(0.36, 0.52, 0.24), rng.randf())
-		if s["y"] > 22.0:
-			leaf = leaf.lerp(Color(0.30, 0.45, 0.30), 0.5)
-		_crown_a.set_instance_color(i, leaf)
-		_crown_b.set_instance_color(i, leaf.lightened(0.08))
-		_apply_tree(i)
+		_apply_tree(_trees.size() - 1)
 
 
 func _tree_spots() -> Array:
@@ -110,7 +150,7 @@ func _tree_spots() -> Array:
 	var centers: Array = terrain.CENTERS.values()
 	var clusters := 0
 	var tries := 0
-	while clusters < 88 and tries < 9000:
+	while clusters < 92 and tries < 9000:
 		tries += 1
 		var cx := rng.randf_range(-1600.0, 1400.0)
 		var cz := rng.randf_range(-740.0, 770.0)
@@ -127,66 +167,70 @@ func _tree_spots() -> Array:
 		if blocked:
 			continue
 		clusters += 1
-		var count := rng.randi_range(6, 13)
+		var count := rng.randi_range(6, 14)
 		for i in range(count):
 			var a := rng.randf_range(0.0, TAU)
-			var r := sqrt(rng.randf()) * 40.0
+			var r := sqrt(rng.randf()) * 42.0
 			var x := cx + cos(a) * r
 			var z := cz + sin(a) * r
-			if not terrain.point_in_poly(x, z, terrain.CONTINENT):
-				continue
-			var h: float = terrain.terrain_height(x, z)
-			if h < 1.6:
-				continue
-			spots.append({
-				"x": x,
-				"y": h - 0.2,
-				"z": z,
-				"s": rng.randf_range(0.75, 1.5),
-				"yaw": rng.randf_range(0.0, TAU),
-			})
+			_add_spot(spots, x, z, false)
 
 	# Bosques perto de cada reino: o jogador sempre vê árvores ao começar.
 	for c in centers:
-		for k in range(7):
+		for k in range(8):
 			var a2 := rng.randf_range(0.0, TAU)
-			var r2 := rng.randf_range(35.0, 240.0)
+			var r2 := rng.randf_range(34.0, 250.0)
 			var bx: float = c.x + cos(a2) * r2
 			var bz: float = c.y + sin(a2) * r2
 			if not terrain.point_in_poly(bx, bz, terrain.CONTINENT):
 				continue
-			for j in range(rng.randi_range(5, 10)):
+			for j in range(rng.randi_range(6, 11)):
 				var a3 := rng.randf_range(0.0, TAU)
-				var r3 := sqrt(rng.randf()) * 26.0
-				var tx := bx + cos(a3) * r3
-				var tz := bz + sin(a3) * r3
-				if not terrain.point_in_poly(tx, tz, terrain.CONTINENT):
-					continue
-				var th: float = terrain.terrain_height(tx, tz)
-				if th < 1.6:
-					continue
-				spots.append({
-					"x": tx,
-					"y": th - 0.2,
-					"z": tz,
-					"s": rng.randf_range(0.8, 1.5),
-					"yaw": rng.randf_range(0.0, TAU),
-				})
+				var r3 := sqrt(rng.randf()) * 28.0
+				_add_spot(spots, bx + cos(a3) * r3, bz + sin(a3) * r3, true)
 	return spots
+
+
+func _add_spot(spots: Array, x: float, z: float, near_village: bool) -> void:
+	if not terrain.point_in_poly(x, z, terrain.CONTINENT):
+		return
+	var h: float = terrain.terrain_height(x, z)
+	if h < 1.6:
+		return
+	var s := rng.randf_range(0.85, 2.3)
+	if rng.randf() < 0.14:
+		s = rng.randf_range(2.4, 3.1)
+	elif near_village:
+		s = maxf(s, rng.randf_range(1.1, 1.9))
+	spots.append({
+		"x": x,
+		"y": h - 0.25,
+		"z": z,
+		"s": s,
+		"yaw": rng.randf_range(0.0, TAU),
+	})
 
 
 func _apply_tree(i: int) -> void:
 	var t: Dictionary = _trees[i]
+	var s: float = maxf(0.02, float(t["s"]) * float(t["grow"]))
 	var b := Basis(Vector3.UP, t["yaw"]) * Basis(Vector3.RIGHT, t["angle"])
-	var s: float = float(t["s"]) * float(t["grow"])
-	if s < 0.02:
-		s = 0.02
-	var basis := b.scaled(Vector3(s, s, s))
-	var origin: Vector3 = t["pos"]
-	var root := Transform3D(basis, origin)
-	_trunk_mm.set_instance_transform(i, root * Transform3D(Basis(), Vector3(0.0, 2.5, 0.0)))
-	_crown_a.set_instance_transform(i, root * Transform3D(Basis(), Vector3(0.0, 4.5, 0.0)))
-	_crown_b.set_instance_transform(i, root * Transform3D(Basis(), Vector3(0.1, 6.0, 0.0)))
+	var root := Transform3D(b.scaled(Vector3(s, s, s)), t["pos"])
+	var slot: int = int(t["slot"])
+	if int(t["kind"]) == 0:
+		_pine_parts[0].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 2.5, 0.0)))
+		_pine_parts[1].set_instance_transform(slot, root * _part_xf(Vector3(2.55, 2.9, 2.55), Vector3(0.0, 3.6, 0.0)))
+		_pine_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(1.95, 2.4, 1.95), Vector3(0.0, 5.45, 0.0)))
+		_pine_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.30, 2.0, 1.30), Vector3(0.0, 7.15, 0.0)))
+	else:
+		_oak_parts[0].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 2.5, 0.0)))
+		_oak_parts[1].set_instance_transform(slot, root * _part_xf(Vector3(2.55, 2.2, 2.55), Vector3(0.0, 5.7, 0.0)))
+		_oak_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(1.85, 1.6, 1.85), Vector3(1.55, 4.9, 0.55)))
+		_oak_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.75, 1.5, 1.75), Vector3(-1.45, 5.2, -0.85)))
+
+
+func _part_xf(sc: Vector3, pos: Vector3) -> Transform3D:
+	return Transform3D(Basis().scaled(sc), pos)
 
 
 func _animate_trees(delta: float) -> void:
@@ -242,6 +286,31 @@ func chop_near(p: Vector3) -> int:
 		t["angle"] = 0.02
 		chopped += 1
 	return chopped
+
+
+# Colisão do jogador com os troncos. Devolve a posição corrigida.
+func resolve_collision(p: Vector3, radius: float) -> Vector3:
+	var out := p
+	for t in _trees:
+		var state: int = int(t["state"])
+		if state == 2 or state == 3:
+			continue
+		var pos: Vector3 = t["pos"]
+		if absf(pos.y - p.y) > 12.0:
+			continue
+		var dx := p.x - pos.x
+		var dz := p.z - pos.z
+		var rr := 0.46 * float(t["s"]) + radius
+		var d2 := dx * dx + dz * dz
+		if d2 < rr * rr:
+			var d := sqrt(d2)
+			if d < 0.001:
+				dx = 1.0
+				dz = 0.0
+				d = 1.0
+			out.x = pos.x + dx / d * rr
+			out.z = pos.z + dz / d * rr
+	return out
 
 
 # ---------- Mato ----------

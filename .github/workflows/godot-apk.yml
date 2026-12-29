@@ -79,7 +79,7 @@ jobs:
       - name: Publicar release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v6.4.0
-          name: Sete Reinos (Godot) 6.4.0
+          tag_name: v7.0.0
+          name: Sete Reinos (Godot) 7.0.0
           files: godot/build/SeteReinos-Godot.apk
           overwrite_files: true

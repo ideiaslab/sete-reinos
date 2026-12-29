@@ -1,9 +1,11 @@
 extends Node3D
 
-# Vilas: casas com telhado, parede e porta em cada reino.
-# Cada reino tem a sua paleta, como no jogo Web.
+# Vilas: casas com telhado, parede e porta em cada reino, mais lampiões.
+# Cada reino tem a sua paleta, como no jogo Web. Os lampiões têm luz de verdade
+# (OmniLight3D), sem halo e sem disco fingindo luz.
 
 const HOUSES_PER_REALM := 6
+const LAMPS_PER_REALM := 4
 
 const STYLES := {
 	"Guilherme": {"wall": Color(0.72, 0.75, 0.81), "roof": Color(0.27, 0.29, 0.33), "door": Color(0.22, 0.16, 0.12)},
@@ -20,7 +22,10 @@ var rng := RandomNumberGenerator.new()
 var _walls: MultiMesh
 var _roofs: MultiMesh
 var _doors: MultiMesh
+var _lamps: MultiMesh
+var _lamps_glow: MultiMesh
 var _houses: Array = []
+var _lamp_spots: Array = []
 
 
 func _ready() -> void:
@@ -29,6 +34,7 @@ func _ready() -> void:
 		return
 	rng.seed = 20260701
 	_place_houses()
+	_place_lamps()
 	_build_meshes()
 
 
@@ -39,7 +45,6 @@ func _place_houses() -> void:
 		var style: Dictionary = STYLES.get(name, STYLES["Tadeu"])
 		var used: Array = []
 		for i in range(HOUSES_PER_REALM):
-			var placed := false
 			for attempt in range(24):
 				var a := (float(i) / float(HOUSES_PER_REALM)) * TAU + rng.randf_range(-0.32, 0.32)
 				var r := rng.randf_range(26.0, 58.0)
@@ -73,35 +78,62 @@ func _place_houses() -> void:
 					"roof": style["roof"],
 					"door": style["door"],
 				})
-				placed = true
 				break
-			if not placed:
-				continue
+
+
+func _place_lamps() -> void:
+	for region in terrain.REGIONS:
+		var name: String = region["name"]
+		var center: Vector2 = terrain.CENTERS[name]
+		var placed: Array = []
+		for i in range(LAMPS_PER_REALM):
+			for attempt in range(20):
+				var a := (float(i) / float(LAMPS_PER_REALM)) * TAU + rng.randf_range(-0.4, 0.4)
+				var r := rng.randf_range(16.0, 38.0)
+				var x := center.x + cos(a) * r
+				var z := center.y + sin(a) * r
+				if not terrain.point_in_poly(x, z, region["poly"]):
+					continue
+				var y: float = terrain.terrain_height(x, z)
+				if y < 1.6:
+					continue
+				var clash := false
+				for p in placed:
+					if Vector2(x - p.x, z - p.y).length() < 12.0:
+						clash = true
+						break
+				for h in _houses:
+					if Vector2(x - h["x"], z - h["z"]).length() < 6.5:
+						clash = true
+						break
+				if clash:
+					continue
+				placed.append(Vector2(x, z))
+				_lamp_spots.append({"x": x, "y": y, "z": z, "ry": rng.randf_range(0.0, TAU)})
+				break
 
 
 func _build_meshes() -> void:
+	var pbr = load("res://pbr.gd")
 	var count := _houses.size()
-	if count == 0:
-		return
 	var box := BoxMesh.new()
 	box.size = Vector3(1.0, 1.0, 1.0)
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.vertex_color_use_as_albedo = true
-	wall_mat.vertex_color_is_srgb = true
-	wall_mat.roughness = 0.9
-	box.material = wall_mat
-
+	box.material = pbr.plaster_material()
 	var roof_mesh := PrismMesh.new()
 	roof_mesh.size = Vector3(1.0, 1.0, 1.0)
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.vertex_color_use_as_albedo = true
-	roof_mat.vertex_color_is_srgb = true
-	roof_mat.roughness = 0.85
-	roof_mesh.material = roof_mat
+	roof_mesh.material = pbr.roof_material()
+	var door_mat := StandardMaterial3D.new()
+	door_mat.vertex_color_use_as_albedo = true
+	door_mat.vertex_color_is_srgb = true
+	door_mat.roughness = 0.8
+	var door_mesh := BoxMesh.new()
+	door_mesh.size = Vector3(1.0, 1.0, 1.0)
+	door_mesh.material = door_mat
 
-	_walls = _new_multi(box, count)
-	_roofs = _new_multi(roof_mesh, count)
-	_doors = _new_multi(box, count)
+	if count > 0:
+		_walls = _new_multi(box, count, true)
+		_roofs = _new_multi(roof_mesh, count, true)
+		_doors = _new_multi(door_mesh, count, true)
 
 	for i in range(count):
 		var h: Dictionary = _houses[i]
@@ -119,20 +151,77 @@ func _build_meshes() -> void:
 		_doors.set_instance_transform(i, Transform3D(rot.scaled(Vector3(1.3, hh * 0.48, 0.16)), pos + rot * door_local))
 		_doors.set_instance_color(i, h["door"])
 
+		# Colisão da casa inteira (parede + telhado): não dá para atravessar.
 		var body := StaticBody3D.new()
 		var shape := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
 		box_shape.size = Vector3(w, hh + hh * 0.5, d)
 		shape.shape = box_shape
 		shape.position = pos + Vector3(0.0, (hh + hh * 0.5) * 0.5, 0.0)
+		shape.rotation = Vector3(0.0, h["ry"], 0.0)
 		body.add_child(shape)
 		add_child(body)
 
+	# Lampiões: poste, lanterna e luz real.
+	var post := CylinderMesh.new()
+	post.top_radius = 0.08
+	post.bottom_radius = 0.14
+	post.height = 3.4
+	post.radial_segments = 6
+	post.rings = 1
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.16, 0.15, 0.15)
+	post_mat.roughness = 0.55
+	post_mat.metallic = 0.5
+	post.material = post_mat
 
-func _new_multi(mesh: Mesh, count: int) -> MultiMesh:
+	var lantern := BoxMesh.new()
+	lantern.size = Vector3(0.36, 0.46, 0.36)
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(1.0, 0.86, 0.60)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(1.0, 0.72, 0.38)
+	glow_mat.emission_energy_multiplier = 2.4
+	glow_mat.roughness = 0.4
+	lantern.material = glow_mat
+
+	var lc := _lamp_spots.size()
+	var day = get_parent().get_node_or_null("DayCycle")
+	if lc > 0:
+		_lamps = _new_multi(post, lc, false)
+		_lamps_glow = _new_multi(lantern, lc, false)
+	for i in range(lc):
+		var l: Dictionary = _lamp_spots[i]
+		var lp := Vector3(l["x"], l["y"], l["z"])
+		_lamps.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 1.7, 0.0)))
+		_lamps_glow.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 3.62, 0.0)))
+
+		var light := OmniLight3D.new()
+		light.position = lp + Vector3(0.0, 3.5, 0.0)
+		light.light_color = Color(1.0, 0.74, 0.44)
+		light.omni_range = 16.0
+		light.omni_attenuation = 1.4
+		light.shadow_enabled = false
+		light.light_specular = 0.4
+		add_child(light)
+		if day != null and day.has_method("register_lamp"):
+			day.register_lamp(light, 2.8)
+
+		var post_body := StaticBody3D.new()
+		var post_shape := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.22
+		cyl.height = 3.4
+		post_shape.shape = cyl
+		post_body.position = lp + Vector3(0.0, 1.7, 0.0)
+		post_body.add_child(post_shape)
+		add_child(post_body)
+
+
+func _new_multi(mesh: Mesh, count: int, colors: bool) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
+	mm.use_colors = colors
 	mm.mesh = mesh
 	mm.instance_count = count
 	var mmi := MultiMeshInstance3D.new()

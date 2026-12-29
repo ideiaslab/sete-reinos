@@ -1,6 +1,7 @@
 extends Node3D
 
-# Moradores das vilas. Cada um tem um nome e falas do seu reino.
+# Moradores das vilas. Cada um tem um nome, falas do seu reino, corpo animado
+# e anda perto da sua casa. O jogador não atravessa os moradores.
 
 const PEOPLE := {
 	"Guilherme": [
@@ -89,6 +90,11 @@ const PEOPLE := {
 	],
 }
 
+const HAIR_COLORS := [
+	Color(0.16, 0.11, 0.08), Color(0.32, 0.21, 0.12), Color(0.48, 0.36, 0.20),
+	Color(0.10, 0.09, 0.09), Color(0.55, 0.42, 0.28), Color(0.38, 0.16, 0.10),
+]
+
 var terrain: Node3D
 var rng := RandomNumberGenerator.new()
 var _npcs: Array = []
@@ -117,10 +123,9 @@ func _spawn_people() -> void:
 			if y < 1.4:
 				x = center.x + 8.0
 				z = center.y + 8.0
-				y = terrain.terrain_height(x, z)
+				y = terrain.height_fast(x, z)
 			var npc := _make_npc(data, region["ground"], Vector3(x, y, z))
 			npc.set_meta("region", region_name)
-			_npcs.append(npc)
 
 
 func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
@@ -129,28 +134,15 @@ func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
 	root.position = pos
 	root.add_to_group("npc")
 
-	var body_mesh := CapsuleMesh.new()
-	body_mesh.radius = 0.36
-	body_mesh.height = 1.5
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = ground.lightened(0.25)
-	body_mat.roughness = 0.9
-	body_mesh.material = body_mat
-	var body := MeshInstance3D.new()
-	body.mesh = body_mesh
-	body.position = Vector3(0.0, 0.95, 0.0)
+	var body = load("res://humanoid.gd").new()
+	body.tunic = ground.lightened(0.18)
+	body.pants = Color(0.21, 0.22, 0.27).lerp(ground.darkened(0.3), 0.35)
+	body.hair = HAIR_COLORS[rng.randi_range(0, HAIR_COLORS.size() - 1)]
+	body.skin = Color(0.86, 0.70, 0.58).lerp(Color(0.62, 0.45, 0.33), rng.randf_range(0.0, 0.7))
+	body.build()
+	var sc := rng.randf_range(0.92, 1.06)
+	body.scale = Vector3(sc, sc, sc)
 	root.add_child(body)
-
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.26
-	head_mesh.height = 0.52
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.86, 0.70, 0.58)
-	head_mesh.material = head_mat
-	var head := MeshInstance3D.new()
-	head.mesh = head_mesh
-	head.position = Vector3(0.0, 1.9, 0.0)
-	root.add_child(head)
 
 	var label := Label3D.new()
 	label.text = "%s\no %s" % [data["name"], data["role"]]
@@ -160,25 +152,76 @@ func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
 	label.no_depth_test = true
 	label.modulate = Color(1.0, 0.97, 0.88)
 	label.outline_size = 8
-	label.position = Vector3(0.0, 2.5, 0.0)
+	label.position = Vector3(0.0, 2.55, 0.0)
 	root.add_child(label)
 
 	root.set_meta("lines", data["lines"])
 	root.set_meta("line_index", rng.randi_range(0, data["lines"].size() - 1))
 	add_child(root)
+	_npcs.append({
+		"node": root,
+		"body": body,
+		"home": pos,
+		"target": pos,
+		"wait": rng.randf_range(0.5, 5.0),
+		"phase": rng.randf_range(0.0, TAU),
+		"moving": 0.0,
+		"speed": rng.randf_range(1.2, 1.7),
+	})
 	return root
+
+
+func _wander_point(home: Vector3) -> Vector3:
+	var a := rng.randf_range(0.0, TAU)
+	var r := rng.randf_range(4.0, 13.0)
+	var x := home.x + cos(a) * r
+	var z := home.z + sin(a) * r
+	var y: float = terrain.height_fast(x, z)
+	if y < 1.2:
+		y = home.y
+	return Vector3(x, y, z)
+
+
+func _process(delta: float) -> void:
+	for n in _npcs:
+		var node: Node3D = n["node"]
+		if not is_instance_valid(node):
+			continue
+		var body = n["body"]
+		var wait: float = n["wait"]
+		if wait > 0.0:
+			n["wait"] = wait - delta
+			n["moving"] = move_toward(float(n["moving"]), 0.0, delta * 4.0)
+			body.animate(float(n["phase"]), float(n["moving"]), delta)
+			continue
+		var target: Vector3 = n["target"]
+		var to := Vector3(target.x - node.position.x, 0.0, target.z - node.position.z)
+		if to.length() < 0.6:
+			n["target"] = _wander_point(n["home"])
+			n["wait"] = rng.randf_range(2.0, 6.0)
+			continue
+		var dir := to.normalized()
+		var speed: float = n["speed"]
+		node.position.x += dir.x * speed * delta
+		node.position.z += dir.z * speed * delta
+		node.position.y = terrain.height_fast(node.position.x, node.position.z)
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 6.0, 0.0, 1.0))
+		n["moving"] = move_toward(float(n["moving"]), 1.0, delta * 4.0)
+		n["phase"] = float(n["phase"]) + delta * speed * 4.2
+		body.animate(float(n["phase"]), float(n["moving"]), delta)
 
 
 func nearest(p: Vector3) -> Node3D:
 	var best: Node3D = null
 	var best_d := 5.0
 	for n in _npcs:
-		if not is_instance_valid(n):
+		var node: Node3D = n["node"]
+		if not is_instance_valid(node):
 			continue
-		var d: float = Vector2(n.position.x - p.x, n.position.z - p.z).length()
+		var d: float = Vector2(node.position.x - p.x, node.position.z - p.z).length()
 		if d < best_d:
 			best_d = d
-			best = n
+			best = node
 	return best
 
 
@@ -187,3 +230,28 @@ func line_for(npc: Node3D) -> String:
 	var idx: int = int(npc.get_meta("line_index"))
 	npc.set_meta("line_index", (idx + 1) % lines.size())
 	return String(lines[idx])
+
+
+# O jogador não atravessa os moradores.
+func resolve_collision(p: Vector3, radius: float) -> Vector3:
+	var out := p
+	for n in _npcs:
+		var node: Node3D = n["node"]
+		if not is_instance_valid(node):
+			continue
+		var pos: Vector3 = node.position
+		if absf(pos.y - p.y) > 3.0:
+			continue
+		var dx := p.x - pos.x
+		var dz := p.z - pos.z
+		var rr := 0.42 + radius
+		var d2 := dx * dx + dz * dz
+		if d2 < rr * rr:
+			var d := sqrt(d2)
+			if d < 0.001:
+				dx = 1.0
+				dz = 0.0
+				d = 1.0
+			out.x = pos.x + dx / d * rr
+			out.z = pos.z + dz / d * rr
+	return out

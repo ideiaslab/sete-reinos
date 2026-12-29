@@ -464,14 +464,9 @@ func _build_ground() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	# As cores do mapa foram feitas no jogo Web e seguem o espaço sRGB.
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.95
-	material.metallic = 0.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, material)
+	# Textura PBR de chão (albedo + rugosidade). A cor do reino vem dos vértices.
+	var pbr = load("res://pbr.gd")
+	mesh.surface_set_material(0, pbr.ground_material())
 
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = "Ground"
@@ -547,5 +542,7 @@ func _build_ocean() -> void:
 	water.name = "Ocean"
 	water.mesh = plane
 	water.material_override = material
+	# O mar não projeta sombra: com sol baixo ele escurecia o continente inteiro.
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.position = Vector3(0.0, -1.35, 0.0)
 	add_child(water)

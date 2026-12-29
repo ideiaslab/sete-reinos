@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1"]
 [ext_resource type="Script" path="res://terrain.gd" id="2"]
@@ -10,15 +10,86 @@
 [ext_resource type="Script" path="res://pickups.gd" id="8"]
 [ext_resource type="Script" path="res://day_cycle.gd" id="9"]
 [ext_resource type="Script" path="res://hud.gd" id="10"]
+[ext_resource type="Script" path="res://low_vision.gd" id="11"]
 
-[sub_resource type="ProceduralSkyMaterial" id="Sky_1"]
-sky_top_color = Color(0.243, 0.412, 0.667, 1)
-sky_horizon_color = Color(0.851, 0.780, 0.690, 1)
-ground_bottom_color = Color(0.180, 0.243, 0.333, 1)
-ground_horizon_color = Color(0.851, 0.780, 0.690, 1)
+[sub_resource type="Shader" id="SkyShader_1"]
+code = "shader_type sky;
+
+uniform vec3 top_color : source_color = vec3(0.24, 0.40, 0.62);
+uniform vec3 horizon_color : source_color = vec3(0.64, 0.68, 0.72);
+uniform vec3 ground_color : source_color = vec3(0.16, 0.20, 0.26);
+uniform vec3 cloud_dark : source_color = vec3(0.33, 0.36, 0.42);
+uniform vec3 cloud_light : source_color = vec3(0.80, 0.82, 0.85);
+uniform vec3 sun_color : source_color = vec3(1.0, 0.86, 0.68);
+uniform vec3 sun_dir = vec3(0.0, 0.7, -0.3);
+uniform float cloud_cover : hint_range(0.0, 1.0) = 0.72;
+uniform float sun_strength : hint_range(0.0, 1.0) = 1.0;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.55;
+	for (int i = 0; i < 4; i++) {
+		v += a * vnoise(p);
+		p = p * 2.03 + vec2(17.0, 9.0);
+		a *= 0.5;
+	}
+	return v;
+}
+
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	float h = d.y;
+	float t = pow(clamp(h, 0.0, 1.0), 0.45);
+	vec3 col = mix(horizon_color, top_color, t);
+	float sun_dot = max(dot(d, normalize(sun_dir)), 0.0);
+	col += sun_color * (pow(sun_dot, 350.0) * 1.5 + pow(sun_dot, 12.0) * 0.20) * sun_strength;
+	if (h > 0.0) {
+		vec2 p = d.xz / (h + 0.12) * 1.1 + vec2(TIME * 0.012, TIME * 0.004);
+		float f = fbm(p);
+		float c = smoothstep(1.0 - cloud_cover, 1.0 - cloud_cover + 0.42, f);
+		float lit = smoothstep(0.22, 0.72, f);
+		vec3 cloud = mix(cloud_dark, cloud_light, lit);
+		cloud += sun_color * pow(sun_dot, 6.0) * 0.15 * sun_strength;
+		float fade = smoothstep(0.0, 0.16, h);
+		col = mix(col, cloud, c * fade);
+	} else {
+		col = mix(horizon_color, ground_color, clamp(-h * 3.0, 0.0, 1.0));
+	}
+	COLOR = col;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="SkyMat_1"]
+shader = SubResource("SkyShader_1")
+shader_parameter/top_color = Color(0.243, 0.4, 0.62, 1)
+shader_parameter/horizon_color = Color(0.64, 0.68, 0.72, 1)
+shader_parameter/ground_color = Color(0.16, 0.2, 0.26, 1)
+shader_parameter/cloud_dark = Color(0.33, 0.36, 0.42, 1)
+shader_parameter/cloud_light = Color(0.8, 0.82, 0.85, 1)
+shader_parameter/sun_color = Color(1, 0.86, 0.68, 1)
+shader_parameter/sun_dir = Vector3(0, 0.7, -0.3)
+shader_parameter/cloud_cover = 0.72
+shader_parameter/sun_strength = 1.0
 
 [sub_resource type="Sky" id="Sky_2"]
-sky_material = SubResource("Sky_1")
+sky_material = SubResource("SkyMat_1")
 
 [sub_resource type="Environment" id="Env_1"]
 background_mode = 2
@@ -28,15 +99,41 @@ ambient_light_energy = 1.0
 tonemap_mode = 3
 tonemap_exposure = 1.05
 fog_enabled = true
-fog_light_color = Color(0.729, 0.769, 0.831, 1)
-fog_density = 0.00028
-fog_sky_affect = 0.75
-fog_height = 12.0
-fog_height_density = 0.006
+fog_light_color = Color(0.47, 0.52, 0.58, 1)
+fog_density = 0.00058
+fog_sky_affect = 0.7
+fog_height = 28.0
+fog_height_density = 0.012
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
 height = 1.8
+
+[sub_resource type="Shader" id="LowVisionShader_1"]
+code = "shader_type canvas_item;
+
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+uniform float strength : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 tint : source_color = vec3(0.60, 0.65, 0.72);
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	float lod = strength * 4.0;
+	vec3 sharp = texture(screen_tex, uv).rgb;
+	vec3 blur = textureLod(screen_tex, uv, lod).rgb;
+	vec3 wide = textureLod(screen_tex, uv, min(lod + 1.0, 6.0)).rgb;
+	vec3 col = mix(sharp, blur, clamp(strength * 1.5, 0.0, 1.0));
+	float lum = max(wide.r, max(wide.g, wide.b));
+	col += wide * smoothstep(0.45, 1.0, lum) * strength * 0.55;
+	col = mix(col, tint, strength * 0.24);
+	COLOR = vec4(col, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="LowVisionMat_1"]
+shader = SubResource("LowVisionShader_1")
+shader_parameter/strength = 0.1
+shader_parameter/tint = Color(0.6, 0.65, 0.72, 1)
 
 [node name="Main" type="Node3D"]
 
@@ -45,7 +142,7 @@ environment = SubResource("Env_1")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.707, 0.707, 0, -0.707, 0.707, 0, 60, 0)
-light_energy = 1.35
+light_energy = 1.3
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_normal_bias = 2.0
@@ -83,13 +180,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_1")
 
 [node name="CamPivot" type="Node3D" parent="Player"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Player/CamPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.5)
 far = 6000.0
 
 [node name="HUD" type="CanvasLayer" parent="."]
+layer = 1
 
 [node name="Info" type="Control" parent="HUD"]
 anchors_preset = 15
@@ -108,3 +206,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("3")
+
+[node name="LowVisionLayer" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="LowVision" type="ColorRect" parent="LowVisionLayer"]
+material = SubResource("LowVisionMat_1")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("11")
