@@ -123,7 +123,8 @@ func _ready() -> void:
 
 func spawn_point() -> Vector3:
 	var c: Vector2 = CENTERS["Guilherme"]
-	return Vector3(c.x, terrain_height(c.x, c.y) + 2.5, c.y)
+	var y := terrain_height(c.x, c.y)
+	return Vector3(c.x, y + 4.0, c.y)
 
 
 # ---------- Mapa: escala, contorno e centros dos reinos ----------
@@ -406,7 +407,7 @@ func _build_ground() -> void:
 	uvs.resize(total)
 
 	var sand := Color(0.86, 0.80, 0.64)
-	var rock := Color(0.24, 0.27, 0.34)
+	var rock := Color(0.34, 0.37, 0.44)
 	var map_w := 64.0 * SCALE
 	var map_h := 32.0 * SCALE
 
@@ -430,7 +431,7 @@ func _build_ground() -> void:
 			if edge < 30.0:
 				col = col.lerp(sand, 1.0 - _smoothstep(6.0, 30.0, edge))
 			var slope := 1.0 - normals[k].y
-			col = col.lerp(rock, clampf(slope * 2.2, 0.0, 0.55))
+			col = col.lerp(rock, clampf(slope * 1.8, 0.0, 0.45))
 			var shade := 0.86 + clampf(y, 0.0, 8.0) * 0.015 \
 				+ (_noise2(x * 0.09, z * 0.09) - 0.5) * 0.14
 			col = Color(col.r * shade, col.g * shade, col.b * shade)
@@ -465,7 +466,8 @@ func _build_ground() -> void:
 
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
+	# As cores do mapa foram feitas no jogo Web, que trata os valores como lineares.
+	material.vertex_color_is_srgb = false
 	material.roughness = 0.95
 	material.metallic = 0.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED

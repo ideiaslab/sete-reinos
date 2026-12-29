@@ -1,13 +1,14 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1"]
 [ext_resource type="Script" path="res://terrain.gd" id="2"]
+[ext_resource type="Script" path="res://touch_controls.gd" id="3"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_1"]
-sky_top_color = Color(0.153, 0.290, 0.525, 1)
-sky_horizon_color = Color(0.941, 0.706, 0.486, 1)
-ground_bottom_color = Color(0.102, 0.153, 0.243, 1)
-ground_horizon_color = Color(0.941, 0.706, 0.486, 1)
+sky_top_color = Color(0.243, 0.412, 0.667, 1)
+sky_horizon_color = Color(0.851, 0.780, 0.690, 1)
+ground_bottom_color = Color(0.180, 0.243, 0.333, 1)
+ground_horizon_color = Color(0.851, 0.780, 0.690, 1)
 
 [sub_resource type="Sky" id="Sky_2"]
 sky_material = SubResource("Sky_1")
@@ -16,12 +17,13 @@ sky_material = SubResource("Sky_1")
 background_mode = 2
 sky = SubResource("Sky_2")
 ambient_light_source = 3
-ambient_light_energy = 0.9
+ambient_light_energy = 1.25
+tonemap_mode = 2
 fog_enabled = true
-fog_light_color = Color(0.424, 0.416, 0.541, 1)
-fog_density = 0.0004
+fog_light_color = Color(0.729, 0.769, 0.831, 1)
+fog_density = 0.00022
 fog_height = 20.0
-fog_height_density = 0.08
+fog_height_density = 0.05
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
@@ -34,7 +36,7 @@ environment = SubResource("Env_1")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.707, 0.707, 0, -0.707, 0.707, 0, 60, 0)
-light_energy = 1.1
+light_energy = 1.45
 shadow_enabled = true
 
 [node name="Terrain" type="Node3D" parent="."]
@@ -48,6 +50,20 @@ script = ExtResource("1")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_1")
 
-[node name="Camera3D" type="Camera3D" parent="Player"]
-transform = Transform3D(1, 0, 0, 0, 0.94, 0.342, 0, -0.342, 0.94, 0, 3, 6)
-far = 4000.0
+[node name="CamPivot" type="Node3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Player/CamPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+far = 6000.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Touch" type="Control" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3")
