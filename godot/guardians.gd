@@ -233,6 +233,11 @@ func _build_guardians() -> void:
 		label.modulate = Color(1.0, 0.96, 0.82)
 		label.outline_size = 14
 		label.position = Vector3(0.0, 3.7, 0.0)
+		label.visibility_range_begin = 5.5
+		label.visibility_range_begin_margin = 1.0
+		label.visibility_range_end = 95.0
+		label.visibility_range_end_margin = 6.0
+		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		root.add_child(label)
 
 		var body := StaticBody3D.new()
@@ -305,6 +310,11 @@ func _build_crystals() -> void:
 		label.modulate = Color(0.90, 0.97, 1.0)
 		label.outline_size = 14
 		label.position = Vector3(0.0, 3.2, 0.0)
+		label.visibility_range_begin = 3.2
+		label.visibility_range_begin_margin = 0.8
+		label.visibility_range_end = 70.0
+		label.visibility_range_end_margin = 6.0
+		label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		root.add_child(label)
 
 		c["node"] = root

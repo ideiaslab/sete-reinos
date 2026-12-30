@@ -18,8 +18,11 @@ var _trees: Array = []
 var _pine_parts: Array = []
 var _oak_parts: Array = []
 var _grass_mm: MultiMesh
+var _flower_mm: MultiMesh
+var _flower_count := 0
 var _grass_center := Vector3(999999.0, 0.0, 0.0)
 var _player: Node3D
+var _path_blobs: Array = []
 
 
 func _ready() -> void:
@@ -58,12 +61,21 @@ func _build_trees() -> void:
 		return
 
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.13
-	trunk_mesh.bottom_radius = 0.30
+	trunk_mesh.top_radius = 0.14
+	trunk_mesh.bottom_radius = 0.34
 	trunk_mesh.height = 5.0
-	trunk_mesh.radial_segments = 7
+	trunk_mesh.radial_segments = 8
 	trunk_mesh.rings = 1
 	trunk_mesh.material = pbr.bark_material()
+
+	# Base alargada do tronco: dá a raiz que a árvore de referência tem.
+	var root_mesh := CylinderMesh.new()
+	root_mesh.top_radius = 0.30
+	root_mesh.bottom_radius = 0.78
+	root_mesh.height = 1.15
+	root_mesh.radial_segments = 8
+	root_mesh.rings = 1
+	root_mesh.material = pbr.bark_material()
 
 	var leaf_mat := StandardMaterial3D.new()
 	leaf_mat.albedo_color = Color(1, 1, 1)
@@ -103,35 +115,45 @@ func _build_trees() -> void:
 	if pn > 0:
 		_pine_parts = [
 			_new_multi(trunk_mesh, pn, false),
+			_new_multi(root_mesh, pn, false),
 			_new_multi(cone_mesh, pn, true),
 			_new_multi(cone_mesh, pn, true),
 			_new_multi(cone_mesh, pn, true),
 		]
 		for i in range(pn):
 			var s: Dictionary = pines[i]
-			var leaf := Color(0.12, 0.32, 0.18).lerp(Color(0.30, 0.52, 0.26), rng.randf())
+			var leaf := Color(0.09, 0.32, 0.15).lerp(Color(0.28, 0.56, 0.24), rng.randf())
 			if float(s["y"]) > 30.0:
-				leaf = leaf.lerp(Color(0.24, 0.37, 0.30), 0.5)
-			_pine_parts[1].set_instance_color(i, leaf)
-			_pine_parts[2].set_instance_color(i, leaf.lightened(0.07))
-			_pine_parts[3].set_instance_color(i, leaf.lightened(0.14))
+				leaf = leaf.lerp(Color(0.22, 0.38, 0.30), 0.5)
+			_pine_parts[2].set_instance_color(i, leaf)
+			_pine_parts[3].set_instance_color(i, leaf.lightened(0.08))
+			_pine_parts[4].set_instance_color(i, leaf.lightened(0.16))
 
 	var on := oaks.size()
 	if on > 0:
 		_oak_parts = [
 			_new_multi(trunk_mesh, on, false),
+			_new_multi(root_mesh, on, false),
 			_new_multi(blob_mesh, on, true),
 			_new_multi(blob_mesh, on, true),
 			_new_multi(blob_mesh, on, true),
 		]
 		for i in range(on):
 			var s: Dictionary = oaks[i]
-			var leaf := Color(0.22, 0.44, 0.16).lerp(Color(0.46, 0.60, 0.24), rng.randf())
+			var leaf := Color(0.20, 0.46, 0.16).lerp(Color(0.46, 0.68, 0.26), rng.randf())
 			if float(s["y"]) > 30.0:
 				leaf = leaf.lerp(Color(0.34, 0.45, 0.28), 0.5)
-			_oak_parts[1].set_instance_color(i, leaf.lightened(0.05))
-			_oak_parts[2].set_instance_color(i, leaf)
-			_oak_parts[3].set_instance_color(i, leaf.darkened(0.08))
+			var roll := rng.randf()
+			if roll < 0.06:
+				# Árvore de outono: destaque laranja, como na montanha de gelo.
+				leaf = Color(0.88, 0.42, 0.12).lerp(Color(0.96, 0.60, 0.18), rng.randf())
+			elif roll < 0.095:
+				# Árvore velha: copa rala e escura.
+				s["canopy"] = 0.38
+				leaf = Color(0.32, 0.30, 0.20)
+			_oak_parts[2].set_instance_color(i, leaf.lightened(0.06))
+			_oak_parts[3].set_instance_color(i, leaf)
+			_oak_parts[4].set_instance_color(i, leaf.darkened(0.08))
 
 	for s in spots:
 		_trees.append({
@@ -144,6 +166,7 @@ func _build_trees() -> void:
 			"grow": 1.0,
 			"kind": int(s["kind"]),
 			"slot": int(s["slot"]),
+			"canopy": float(s.get("canopy", 1.0)),
 		})
 		_apply_tree(_trees.size() - 1)
 
@@ -229,14 +252,17 @@ func _apply_tree(i: int) -> void:
 	var slot: int = int(t["slot"])
 	if int(t["kind"]) == 0:
 		_pine_parts[0].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 2.5, 0.0)))
-		_pine_parts[1].set_instance_transform(slot, root * _part_xf(Vector3(2.55, 2.9, 2.55), Vector3(0.0, 3.6, 0.0)))
-		_pine_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(1.95, 2.4, 1.95), Vector3(0.0, 5.45, 0.0)))
-		_pine_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.30, 2.0, 1.30), Vector3(0.0, 7.15, 0.0)))
+		_pine_parts[1].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 0.42, 0.0)))
+		_pine_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(2.55, 2.9, 2.55), Vector3(0.0, 3.6, 0.0)))
+		_pine_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.95, 2.4, 1.95), Vector3(0.0, 5.45, 0.0)))
+		_pine_parts[4].set_instance_transform(slot, root * _part_xf(Vector3(1.30, 2.0, 1.30), Vector3(0.0, 7.15, 0.0)))
 	else:
+		var cp: float = float(t.get("canopy", 1.0))
 		_oak_parts[0].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 2.5, 0.0)))
-		_oak_parts[1].set_instance_transform(slot, root * _part_xf(Vector3(2.55, 2.2, 2.55), Vector3(0.0, 5.7, 0.0)))
-		_oak_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(1.85, 1.6, 1.85), Vector3(1.55, 4.9, 0.55)))
-		_oak_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.75, 1.5, 1.75), Vector3(-1.45, 5.2, -0.85)))
+		_oak_parts[1].set_instance_transform(slot, root * Transform3D(Basis(), Vector3(0.0, 0.42, 0.0)))
+		_oak_parts[2].set_instance_transform(slot, root * _part_xf(Vector3(2.55 * cp, 2.2 * cp, 2.55 * cp), Vector3(0.0, 5.7, 0.0)))
+		_oak_parts[3].set_instance_transform(slot, root * _part_xf(Vector3(1.85 * cp, 1.6 * cp, 1.85 * cp), Vector3(1.55 * cp, 4.9, 0.55 * cp)))
+		_oak_parts[4].set_instance_transform(slot, root * _part_xf(Vector3(1.75 * cp, 1.5 * cp, 1.75 * cp), Vector3(-1.45 * cp, 5.2, -0.85 * cp)))
 
 
 func _part_xf(sc: Vector3, pos: Vector3) -> Transform3D:
@@ -247,7 +273,7 @@ func _animate_trees(delta: float) -> void:
 	for i in range(_trees.size()):
 		var t: Dictionary = _trees[i]
 		var state: int = t["state"]
-		if state == 0:
+		if state == 0 or state == 4:
 			continue
 		if state == 1:
 			# Tombando: acelera como uma árvore de verdade.
@@ -316,7 +342,7 @@ func resolve_collision(p: Vector3, radius: float) -> Vector3:
 	var out := p
 	for t in _trees:
 		var state: int = int(t["state"])
-		if state == 2 or state == 3:
+		if state == 2 or state == 3 or state == 4:
 			continue
 		var pos: Vector3 = t["pos"]
 		if absf(pos.y - p.y) > 12.0:
@@ -348,7 +374,7 @@ func _build_grass() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = _tuft_mesh(mat)
+	mm.mesh = _tuft_mesh(mat, 0.44, 0.055)
 	mm.instance_count = GRASS_COUNT
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
@@ -359,11 +385,25 @@ func _build_grass() -> void:
 	_grass_mmi = mmi
 	mm.visible_instance_count = _grass_count
 
+	# Flores pequenas espalhadas no mato: rosa, branco e amarelo.
+	var fm := MultiMesh.new()
+	fm.transform_format = MultiMesh.TRANSFORM_3D
+	fm.use_colors = true
+	fm.mesh = _tuft_mesh(mat, 0.17, 0.075)
+	_flower_count = GRASS_COUNT / 10
+	fm.instance_count = _flower_count
+	var fmmi := MultiMeshInstance3D.new()
+	fmmi.name = "Flowers"
+	fmmi.multimesh = fm
+	fmmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fmmi)
+	_flower_mm = fm
+
 
 # Qualidade gráfica: 0 baixo, 1 médio, 2 alto. Muda a quantidade de mato.
 func set_quality(q: int) -> void:
-	var counts := [3000, 7000, 9000]
-	var radii := [46.0, 70.0, 86.0]
+	var counts := [4000, 9000, 14000]
+	var radii := [50.0, 75.0, 95.0]
 	q = clampi(q, 0, 2)
 	var new_count: int = counts[q]
 	var new_radius: float = radii[q]
@@ -392,17 +432,15 @@ func _keep_grass_near_player() -> void:
 
 # Tufo de três folhas finas em cruz. Fica leve (poucos triângulos) e parece mato
 # de verdade, não espinhos.
-func _tuft_mesh(mat: Material) -> ArrayMesh:
+func _tuft_mesh(mat: Material, h: float = 0.44, w: float = 0.055) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	var h := 0.62
-	var w := 0.075
 	for i in range(3):
 		var a := float(i) * 1.05
 		var dir := Vector3(cos(a), 0.0, sin(a))
 		var side := Vector3(-sin(a), 0.0, cos(a)) * w
-		var lean := dir * 0.18
+		var lean := dir * (h * 0.3)
 		var b := verts.size()
 		verts.append(side)
 		verts.append(-side)
@@ -443,8 +481,33 @@ func _load_blockers() -> void:
 		_houses_cache = houses
 
 
+# Estradas e praças registram aqui o espaço que ocupam: o mato não nasce ali.
+func add_path_blob(x: float, z: float, r: float) -> void:
+	_path_blobs.append(Vector3(x, z, r))
+	_grass_center = Vector3(999999.0, 0.0, 0.0)
+
+
+# Derruba árvores em cima da trilha, para o caminho ficar limpo.
+func clear_path_trees(center: Vector3, radius: float) -> void:
+	for i in range(_trees.size()):
+		var t: Dictionary = _trees[i]
+		if int(t["state"]) == 4:
+			continue
+		var pos: Vector3 = t["pos"]
+		if Vector2(pos.x - center.x, pos.z - center.z).length() <= radius:
+			t["state"] = 4
+			t["angle"] = 0.0
+			t["grow"] = 0.02
+			_apply_tree(i)
+
+
 # Diz se o ponto cai dentro de uma casa (com margem): o mato não nasce ali.
 func _blocked_spot(x: float, z: float) -> bool:
+	for pb in _path_blobs:
+		var dxp := x - float(pb.x)
+		var dzp := z - float(pb.y)
+		if dxp * dxp + dzp * dzp < float(pb.z) * float(pb.z):
+			return true
 	_load_blockers()
 	for h in _houses_cache:
 		var dx: float = x - float(h["x"])
@@ -460,21 +523,58 @@ func _blocked_spot(x: float, z: float) -> bool:
 
 
 func _scatter_grass(cx: float, cz: float) -> void:
+	var hidden := Transform3D(Basis().scaled(Vector3(0.01, 0.01, 0.01)), Vector3(0.0, -50.0, 0.0))
 	for i in range(_grass_count):
 		var a := rng.randf_range(0.0, TAU)
 		var r := sqrt(rng.randf()) * _grass_radius
 		var x := cx + cos(a) * r
 		var z := cz + sin(a) * r
 		var y: float = terrain.height_fast(x, z)
-		var s := 0.7 + rng.randf() * 0.8
+		var s := 0.62 + rng.randf() * 0.62
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), Vector3(x, y - 0.06, z))
 		if y < 1.3 or y > 160.0 or _blocked_spot(x, z):
-			xf = Transform3D(Basis().scaled(Vector3(0.01, 0.01, 0.01)), Vector3(0.0, -50.0, 0.0))
+			xf = hidden
 		_grass_mm.set_instance_transform(i, xf)
-		var col := Color(0.24, 0.46, 0.18).lerp(Color(0.44, 0.58, 0.24), rng.randf())
+		var col := Color(0.22, 0.50, 0.15).lerp(Color(0.48, 0.68, 0.24), rng.randf())
 		if y < 2.6:
-			col = col.lerp(Color(0.62, 0.58, 0.38), 0.40)
+			col = col.lerp(Color(0.64, 0.60, 0.38), 0.35)
 		# Nas alturas o mato fica mais seco e escuro.
 		if y > 40.0:
-			col = col.lerp(Color(0.38, 0.40, 0.26), clampf((y - 40.0) / 50.0, 0.0, 0.55))
+			col = col.lerp(Color(0.40, 0.44, 0.30), clampf((y - 40.0) / 50.0, 0.0, 0.55))
+		# Na neve o mato some.
+		if y > 54.0 and _grass_mm != null:
+			xf = hidden
+			_grass_mm.set_instance_transform(i, xf)
 		_grass_mm.set_instance_color(i, col)
+	if _flower_mm == null:
+		return
+	var flower_cols := [Color(0.95, 0.48, 0.62), Color(0.96, 0.95, 0.88), Color(0.98, 0.82, 0.30), Color(0.72, 0.56, 0.95)]
+	for i in range(_flower_count):
+		var a2 := rng.randf_range(0.0, TAU)
+		var r2 := sqrt(rng.randf()) * minf(_grass_radius, 44.0)
+		var x2 := cx + cos(a2) * r2
+		var z2 := cz + sin(a2) * r2
+		var y2: float = terrain.height_fast(x2, z2)
+		var s2 := 0.8 + rng.randf() * 0.6
+		var xf2 := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s2, s2, s2)), Vector3(x2, y2 + 0.05, z2))
+		if y2 < 1.4 or y2 > 54.0 or _blocked_spot(x2, z2):
+			xf2 = hidden
+		_flower_mm.set_instance_transform(i, xf2)
+		_flower_mm.set_instance_color(i, flower_cols[rng.randi_range(0, flower_cols.size() - 1)])
+
+
+# Derruba de vez as árvores dentro de um raio (para castelo, porto, praça).
+func clear_trees_near(center: Vector3, radius: float) -> int:
+	var n := 0
+	for i in range(_trees.size()):
+		var t: Dictionary = _trees[i]
+		if int(t["state"]) == 4:
+			continue
+		var pos: Vector3 = t["pos"]
+		if Vector2(pos.x - center.x, pos.z - center.z).length() <= radius:
+			t["state"] = 4
+			t["angle"] = 0.0
+			t["grow"] = 0.02
+			_apply_tree(i)
+			n += 1
+	return n

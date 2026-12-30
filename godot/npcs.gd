@@ -184,6 +184,12 @@ func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
 	label.modulate = Color(1.0, 0.97, 0.88)
 	label.outline_size = 14
 	label.position = Vector3(0.0, 2.55, 0.0)
+	# Perto demais o texto fica gigante: some até a câmera afastar.
+	label.visibility_range_begin = 4.2
+	label.visibility_range_begin_margin = 0.8
+	label.visibility_range_end = 85.0
+	label.visibility_range_end_margin = 6.0
+	label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(label)
 
 	root.set_meta("lines", data["lines"])

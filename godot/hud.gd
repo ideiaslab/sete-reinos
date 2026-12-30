@@ -392,8 +392,14 @@ func _on_craft(id: String) -> void:
 
 # ---------- Avisos ----------
 func toast(text: String) -> void:
-	_toasts.append({"text": text, "t": 5.5})
-	if _toasts.size() > 4:
+	# Não repete o mesmo aviso nem empilha mais de dois.
+	for t in _toasts:
+		if String(t["text"]) == text:
+			t["t"] = 4.5
+			queue_redraw()
+			return
+	_toasts.append({"text": text, "t": 4.5})
+	if _toasts.size() > 2:
 		_toasts.pop_front()
 	queue_redraw()
 

@@ -8,13 +8,13 @@ const HOUSES_PER_REALM := 6
 const LAMPS_PER_REALM := 4
 
 const STYLES := {
-	"Guilherme": {"wall": Color(0.72, 0.75, 0.81), "roof": Color(0.27, 0.29, 0.33), "door": Color(0.22, 0.16, 0.12)},
-	"Lincoln": {"wall": Color(0.82, 0.72, 0.55), "roof": Color(0.55, 0.33, 0.22), "door": Color(0.25, 0.17, 0.11)},
-	"Taracha": {"wall": Color(0.66, 0.60, 0.42), "roof": Color(0.62, 0.52, 0.28), "door": Color(0.24, 0.18, 0.10)},
-	"Tadeu": {"wall": Color(0.80, 0.75, 0.62), "roof": Color(0.44, 0.36, 0.28), "door": Color(0.25, 0.18, 0.12)},
-	"Matheus": {"wall": Color(0.74, 0.69, 0.82), "roof": Color(0.35, 0.28, 0.45), "door": Color(0.20, 0.15, 0.20)},
-	"Isaac": {"wall": Color(0.85, 0.79, 0.63), "roof": Color(0.58, 0.48, 0.30), "door": Color(0.26, 0.19, 0.12)},
-	"Silas": {"wall": Color(0.60, 0.72, 0.75), "roof": Color(0.24, 0.32, 0.40), "door": Color(0.18, 0.20, 0.22)},
+	"Guilherme": {"wall": Color(0.88, 0.82, 0.68), "roof": Color(0.48, 0.20, 0.16), "door": Color(0.30, 0.20, 0.12)},
+	"Lincoln": {"wall": Color(0.92, 0.84, 0.66), "roof": Color(0.58, 0.24, 0.18), "door": Color(0.30, 0.20, 0.12)},
+	"Taracha": {"wall": Color(0.90, 0.80, 0.60), "roof": Color(0.66, 0.36, 0.20), "door": Color(0.28, 0.20, 0.10)},
+	"Tadeu": {"wall": Color(0.90, 0.85, 0.72), "roof": Color(0.44, 0.26, 0.18), "door": Color(0.30, 0.20, 0.12)},
+	"Matheus": {"wall": Color(0.84, 0.80, 0.90), "roof": Color(0.32, 0.22, 0.46), "door": Color(0.24, 0.18, 0.22)},
+	"Isaac": {"wall": Color(0.90, 0.88, 0.82), "roof": Color(0.20, 0.32, 0.52), "door": Color(0.28, 0.20, 0.14)},
+	"Silas": {"wall": Color(0.86, 0.86, 0.82), "roof": Color(0.18, 0.34, 0.42), "door": Color(0.22, 0.18, 0.16)},
 }
 
 var terrain: Node3D
@@ -23,6 +23,9 @@ var _walls: MultiMesh
 var _roofs: MultiMesh
 var _doors: MultiMesh
 var _bases: MultiMesh
+var _beams: MultiMesh
+var _windows: MultiMesh
+var _chimneys: MultiMesh
 var _lamps: MultiMesh
 var _lamps_glow: MultiMesh
 var _houses: Array = []
@@ -160,13 +163,34 @@ func _build_meshes() -> void:
 	var door_mesh := BoxMesh.new()
 	door_mesh.size = Vector3(1.0, 1.0, 1.0)
 	door_mesh.material = door_mat
+	# Madeira das vigas (enxaimel), pedra da chaminé e janela que brilha à noite.
+	var wood_mesh := BoxMesh.new()
+	wood_mesh.size = Vector3(1.0, 1.0, 1.0)
+	wood_mesh.material = pbr.planks_material()
+	var stone_mesh := BoxMesh.new()
+	stone_mesh.size = Vector3(1.0, 1.0, 1.0)
+	stone_mesh.material = pbr.stone_material()
+	var win_mat := StandardMaterial3D.new()
+	win_mat.vertex_color_use_as_albedo = true
+	win_mat.vertex_color_is_srgb = true
+	win_mat.roughness = 0.35
+	win_mat.emission_enabled = true
+	win_mat.emission = Color(1.0, 0.78, 0.42)
+	win_mat.emission_energy_multiplier = 0.9
+	var win_mesh := BoxMesh.new()
+	win_mesh.size = Vector3(1.0, 1.0, 1.0)
+	win_mesh.material = win_mat
 
 	if count > 0:
 		_walls = _new_multi(box, count, true)
 		_roofs = _new_multi(roof_mesh, count, true)
 		_doors = _new_multi(door_mesh, count * 2, true)
-		_bases = _new_multi(box, count, true)
+		_bases = _new_multi(stone_mesh, count, true)
+		_beams = _new_multi(wood_mesh, count * 16, true)
+		_windows = _new_multi(win_mesh, count * 4, true)
+		_chimneys = _new_multi(stone_mesh, count, true)
 
+	var beam_col := Color(0.27, 0.17, 0.11)
 	for i in range(count):
 		var h: Dictionary = _houses[i]
 		var rot := Basis(Vector3.UP, h["ry"])
@@ -177,11 +201,38 @@ func _build_meshes() -> void:
 
 		_walls.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w, hh, d)), pos + Vector3(0.0, hh * 0.5, 0.0)))
 		_walls.set_instance_color(i, h["wall"])
-		_roofs.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w * 1.14, hh * 0.55, d * 1.16)), pos + Vector3(0.0, hh + hh * 0.27, 0.0)))
+		_roofs.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w * 1.16, hh * 0.55, d * 1.18)), pos + Vector3(0.0, hh + hh * 0.27, 0.0)))
 		_roofs.set_instance_color(i, h["roof"])
 		# Fundação de pedra: cobre a encosta e a casa não afunda nem flutua.
 		_bases.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w + 0.7, 3.0, d + 0.7)), pos + Vector3(0.0, -1.42, 0.0)))
-		_bases.set_instance_color(i, Color(0.62, 0.62, 0.64))
+		_bases.set_instance_color(i, Color(0.60, 0.56, 0.50))
+		# Vigas de madeira: cantos, faixas e escoras diagonais (enxaimel).
+		var bi := i * 16
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_put(_beams, bi, rot, pos, Vector3(sx * w * 0.5, hh * 0.5, sz * d * 0.5), Vector3(0.18, hh, 0.18), beam_col)
+				bi += 1
+		for sy in [hh - 0.09, hh * 0.40]:
+			for sz in [-1.0, 1.0]:
+				_put(_beams, bi, rot, pos, Vector3(0.0, sy, sz * (d * 0.5 + 0.02)), Vector3(w + 0.12, 0.15, 0.10), beam_col)
+				bi += 1
+			for sx in [-1.0, 1.0]:
+				_put(_beams, bi, rot, pos, Vector3(sx * (w * 0.5 + 0.02), sy, 0.0), Vector3(0.10, 0.15, d + 0.12), beam_col)
+				bi += 1
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_put(_beams, bi, rot, pos, Vector3(sx * w * 0.27, hh * 0.68, sz * (d * 0.5 + 0.035)), Vector3(0.12, hh * 0.50, 0.09), beam_col, sx * 0.52)
+				bi += 1
+		# Janelas nas quatro faces.
+		var wi := i * 4
+		for sz in [-1.0, 1.0]:
+			_put(_windows, wi, rot, pos, Vector3(0.0, hh * 0.68, sz * (d * 0.5 + 0.07)), Vector3(0.62, 0.76, 0.08), Color(1.0, 0.86, 0.55))
+			wi += 1
+		for sx in [-1.0, 1.0]:
+			_put(_windows, wi, rot, pos, Vector3(sx * (w * 0.5 + 0.07), hh * 0.60, 0.0), Vector3(0.08, 0.76, 0.62), Color(1.0, 0.86, 0.55))
+			wi += 1
+		# Chaminé.
+		_put(_chimneys, i, rot, pos, Vector3(w * 0.27, hh + hh * 0.40, -d * 0.17), Vector3(0.50, 1.35, 0.50), Color(0.56, 0.52, 0.48))
 		# Porta nas duas faces maiores (frente e fundos).
 		var door_size := Vector3(1.25, hh * 0.48, 0.16)
 		for side in [1.0, -1.0]:
@@ -241,13 +292,13 @@ func _build_meshes() -> void:
 		var light := OmniLight3D.new()
 		light.position = lp + Vector3(0.0, 3.5, 0.0)
 		light.light_color = Color(1.0, 0.74, 0.44)
-		light.omni_range = 16.0
-		light.omni_attenuation = 1.4
+		light.omni_range = 20.0
+		light.omni_attenuation = 1.2
 		light.shadow_enabled = false
 		light.light_specular = 0.4
 		add_child(light)
 		if day != null and day.has_method("register_lamp"):
-			day.register_lamp(light, 2.8)
+			day.register_lamp(light, 3.6)
 
 		var post_body := StaticBody3D.new()
 		var post_shape := CollisionShape3D.new()
@@ -258,6 +309,13 @@ func _build_meshes() -> void:
 		post_body.position = lp + Vector3(0.0, 1.7, 0.0)
 		post_body.add_child(post_shape)
 		add_child(post_body)
+
+
+# Põe uma caixa no MultiMesh com posição local, tamanho e inclinação em Z.
+func _put(mm: MultiMesh, idx: int, rot: Basis, base: Vector3, local: Vector3, size: Vector3, color: Color, tilt_z: float = 0.0) -> void:
+	var b := rot * Basis(Vector3.BACK, tilt_z)
+	mm.set_instance_transform(idx, Transform3D(b.scaled(size), base + rot * local))
+	mm.set_instance_color(idx, color)
 
 
 func _new_multi(mesh: Mesh, count: int, colors: bool) -> MultiMesh:

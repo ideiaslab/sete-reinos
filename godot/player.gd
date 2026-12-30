@@ -327,7 +327,7 @@ func _update_camera(delta: float) -> void:
 		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
-			want = clampf(origin.distance_to(hit["position"]) - 0.4, 1.1, CAM_DIST)
+			want = clampf(origin.distance_to(hit["position"]) - 0.5, 2.0, CAM_DIST)
 	# Encurta na hora quando bate; volta devagar quando o caminho fica livre.
 	if want < _cam_dist:
 		_cam_dist = want

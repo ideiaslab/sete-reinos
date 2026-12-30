@@ -22,7 +22,7 @@ const BASE_CONTINENT := [
 const BASE_REGIONS := [
 	{
 		"name": "Guilherme",
-		"ground": Color(0.361, 0.416, 0.447),
+		"ground": Color(0.330, 0.500, 0.240),
 		"poly": [
 			Vector2(-28.5, -1.5), Vector2(-22, -4.6), Vector2(-16, -5.6),
 			Vector2(-9, -5.2), Vector2(-2.8, -5.5), Vector2(-2, -9.5),
@@ -32,7 +32,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Lincoln",
-		"ground": Color(0.753, 0.541, 0.333),
+		"ground": Color(0.690, 0.560, 0.330),
 		"poly": [
 			Vector2(-1.5, -14.8), Vector2(5, -14.6), Vector2(13, -13),
 			Vector2(20, -10.5), Vector2(26, -6.5), Vector2(29, -1),
@@ -42,7 +42,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Taracha",
-		"ground": Color(0.239, 0.478, 0.322),
+		"ground": Color(0.260, 0.500, 0.270),
 		"poly": [
 			Vector2(18, -3.8), Vector2(24, -1), Vector2(29, -1), Vector2(28.5, 5),
 			Vector2(26, 10), Vector2(18, 10.2), Vector2(11, 9.3), Vector2(11, 9),
@@ -51,7 +51,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Tadeu",
-		"ground": Color(0.604, 0.549, 0.365),
+		"ground": Color(0.470, 0.560, 0.290),
 		"poly": [
 			Vector2(-4, -3.5), Vector2(-5, 0.5), Vector2(-4.5, 4.5),
 			Vector2(-4.5, 7.5), Vector2(-1, 9.3), Vector2(5, 9.8), Vector2(11, 9.3),
@@ -61,7 +61,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Matheus",
-		"ground": Color(0.345, 0.290, 0.471),
+		"ground": Color(0.300, 0.460, 0.320),
 		"poly": [
 			Vector2(-19, 7), Vector2(-16, 8.5), Vector2(-12, 9.8), Vector2(-1, 9.3),
 			Vector2(5, 9.8), Vector2(11, 9.3), Vector2(18, 10.2), Vector2(26, 10),
@@ -71,7 +71,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Isaac",
-		"ground": Color(0.702, 0.643, 0.510),
+		"ground": Color(0.620, 0.690, 0.680),
 		"poly": [
 			Vector2(-4, -3.5), Vector2(-2.8, -5.5), Vector2(-9, -5.2),
 			Vector2(-16, -5.6), Vector2(-19, -4.4), Vector2(-17.5, -2),
@@ -81,7 +81,7 @@ const BASE_REGIONS := [
 	},
 	{
 		"name": "Silas",
-		"ground": Color(0.169, 0.478, 0.514),
+		"ground": Color(0.290, 0.500, 0.380),
 		"poly": [
 			Vector2(-28.5, -1.5), Vector2(-22, -4.6), Vector2(-19, -4.4),
 			Vector2(-17.5, -2), Vector2(-17, 2), Vector2(-19, 7), Vector2(-22, 10),
@@ -147,7 +147,7 @@ func _build_map() -> void:
 	PEAKS = [
 		{"x": gui.x, "z": gui.y, "r": 300.0, "h": 52.0},
 		{"x": lin.x, "z": lin.y, "r": 260.0, "h": 40.0},
-		{"x": isa.x, "z": isa.y, "r": 240.0, "h": 34.0},
+		{"x": isa.x, "z": isa.y, "r": 250.0, "h": 44.0},
 		{"x": mat_c.x, "z": mat_c.y, "r": 220.0, "h": 30.0},
 		{"x": sil.x, "z": sil.y, "r": 150.0, "h": 16.0},
 		{"x": tar.x, "z": tar.y, "r": 130.0, "h": 12.0},
@@ -435,9 +435,15 @@ func _build_ground() -> void:
 			var shade := 0.86 + clampf(y, 0.0, 8.0) * 0.015 \
 				+ (_noise2(x * 0.09, z * 0.09) - 0.5) * 0.14
 			col = Color(col.r * shade, col.g * shade, col.b * shade)
-			# Clareia o chão: a textura PBR multiplica a cor dos vértices e
-			# deixava o terreno escuro de mais à luz do sol.
-			col = Color(minf(1.0, col.r * 1.28 + 0.05), minf(1.0, col.g * 1.28 + 0.05), minf(1.0, col.b * 1.26 + 0.05))
+			col = Color(minf(1.0, col.r * 1.12 + 0.03), minf(1.0, col.g * 1.12 + 0.03), minf(1.0, col.b * 1.08 + 0.02))
+			# Neve nos picos: quanto mais alto, mais branco. Em Isaac a neve começa mais baixo.
+			if y > 30.0:
+				var reg := region_at(x, z)
+				var lo := 30.0 if reg == "Isaac" else 44.0
+				var hi := 54.0 if reg == "Isaac" else 68.0
+				var snow := _smoothstep(lo, hi, y)
+				if snow > 0.0:
+					col = col.lerp(Color(0.92, 0.95, 0.99), snow)
 			colors[k] = col
 
 	for j in range(_nz):
@@ -534,13 +540,16 @@ func _ground_color(x: float, z: float) -> Color:
 	return Color(0.32, 0.38, 0.30)
 
 
+const OCEAN_SHADER := "shader_type spatial;\n\nuniform vec3 deep : source_color = vec3(0.05, 0.30, 0.50);\nuniform vec3 shallow : source_color = vec3(0.14, 0.62, 0.72);\n\nvoid fragment() {\n\tfloat t = TIME * 0.30;\n\tvec2 p = UV * vec2(900.0, 900.0);\n\tfloat w = sin(p.x * 0.055 + p.y * 0.028 + t) * 0.5 + 0.5;\n\tfloat w2 = sin(p.x * 0.105 - p.y * 0.075 - t * 1.25) * 0.5 + 0.5;\n\tfloat w3 = sin(p.x * 0.021 + p.y * 0.017 + t * 0.5) * 0.5 + 0.5;\n\tfloat n = w * 0.42 + w2 * 0.33 + w3 * 0.25;\n\tfloat sparkle = pow(max(0.0, n - 0.56) * 2.4, 5.0);\n\tALBEDO = mix(deep, shallow, 0.30 + n * 0.50);\n\tROUGHNESS = 0.14 + n * 0.12;\n\tMETALLIC = 0.28;\n\tEMISSION = vec3(0.50, 0.82, 0.95) * sparkle * 0.45;\n}\n"
+
+
 func _build_ocean() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(60000.0, 60000.0)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.106, 0.357, 0.510)
-	material.roughness = 0.32
-	material.metallic = 0.15
+	var material := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = OCEAN_SHADER
+	material.shader = sh
 	var water := MeshInstance3D.new()
 	water.name = "Ocean"
 	water.mesh = plane

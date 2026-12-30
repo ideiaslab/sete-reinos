@@ -166,15 +166,15 @@ func _make_animal(kind: String, pos: Vector3) -> void:
 
 	# Rabo.
 	var tail_mesh := CapsuleMesh.new()
-	tail_mesh.radius = hs * 0.22
-	tail_mesh.height = hs * 2.4
+	tail_mesh.radius = hs * 0.16
+	tail_mesh.height = hs * 1.5
 	tail_mesh.radial_segments = 6
 	tail_mesh.rings = 2
-	tail_mesh.material = _mat(body_c.darkened(0.10))
-	_part(root, tail_mesh, Vector3(0.0, body_y + size.y * 0.25, -size.z * 0.52), Vector3(-0.7, 0.0, 0.0))
+	tail_mesh.material = _mat(body_c.darkened(0.08))
+	_part(root, tail_mesh, Vector3(0.0, body_y - size.y * 0.02, -size.z * 0.49), Vector3(-1.25, 0.0, 0.0))
 
 	# Quatro pernas com articulação no quadril.
-	var leg_r := maxf(0.06, size.x * 0.11)
+	var leg_r := maxf(0.06, size.x * 0.15)
 	var legs: Array = []
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -186,7 +186,7 @@ func _make_animal(kind: String, pos: Vector3) -> void:
 			leg_mesh.height = leg_h * 1.05
 			leg_mesh.radial_segments = 7
 			leg_mesh.rings = 2
-			leg_mesh.material = _mat(body_c.darkened(0.12))
+			leg_mesh.material = _mat(body_c.darkened(0.06))
 			_part(pivot, leg_mesh, Vector3(0.0, -leg_h * 0.42, 0.0))
 			var hoof_mesh := BoxMesh.new()
 			hoof_mesh.size = Vector3(leg_r * 2.2, leg_h * 0.16, leg_r * 2.6)

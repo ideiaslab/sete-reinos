@@ -127,6 +127,89 @@ static func roof_material() -> StandardMaterial3D:
 	return mat
 
 
+# Terra batida das estradas: cor de barro claro, textura fina.
+static func dirt_material() -> StandardMaterial3D:
+	var size := 96
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in range(size):
+		for x in range(size):
+			var n := _fbm(float(x) * 0.10, float(y) * 0.10)
+			var fine := _vnoise(float(x) * 0.60, float(y) * 0.60)
+			var v := clampf(0.80 + n * 0.22 + (fine - 0.5) * 0.12, 0.58, 1.0)
+			img.set_pixel(x, y, Color(v, v * 0.96, v * 0.88))
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.roughness = 0.96
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.uv1_scale = Vector3(1.2, 5.0, 1.0)
+	_apply_filter(mat)
+	return mat
+
+
+# Pedra de castelo: blocos claros com junta escura. Usa cor da instância.
+static func stone_material() -> StandardMaterial3D:
+	var size := 96
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var heights := PackedFloat32Array()
+	heights.resize(size * size)
+	for y in range(size):
+		for x in range(size):
+			var row := int(floor(float(y) / 16.0))
+			var off := (row % 2) * 16
+			var ex := fmod(float(x + off), 32.0)
+			var ey := fmod(float(y), 16.0)
+			var shade := 0.86 + 0.12 * _vnoise(float(int((x + off) / 32.0)) * 4.1, float(row) * 3.7)
+			if ey < 1.6 or ex < 1.6:
+				shade *= 0.70
+			shade = clampf(shade, 0.5, 1.0)
+			img.set_pixel(x, y, Color(shade, shade, shade))
+			heights[y * size + x] = (1.0 - ey / 16.0) * 0.6 + (1.0 - ex / 32.0) * 0.4
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.normal_enabled = true
+	mat.normal_texture = _normal_tex(size, heights, 2.2)
+	mat.roughness = 0.92
+	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
+	_apply_filter(mat)
+	return mat
+
+
+# Madeira de tábua: veios e juntas. Tingida pela cor da instância.
+static func planks_material() -> StandardMaterial3D:
+	var size := 96
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var heights := PackedFloat32Array()
+	heights.resize(size * size)
+	for y in range(size):
+		for x in range(size):
+			var ex := fmod(float(x), 24.0)
+			var grain := _fbm(float(x) * 0.25, float(y) * 0.05)
+			var v := clampf(0.72 + grain * 0.26, 0.45, 1.0)
+			if ex < 1.4:
+				v *= 0.58
+			img.set_pixel(x, y, Color(v, v * 0.97, v * 0.92))
+			heights[y * size + x] = grain * 0.6 + (1.0 - ex / 24.0) * 0.4
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.normal_enabled = true
+	mat.normal_texture = _normal_tex(size, heights, 1.8)
+	mat.roughness = 0.88
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3(0.32, 0.32, 0.32)
+	_apply_filter(mat)
+	return mat
+
+
 # Casca de árvore: fibras na vertical.
 static func bark_material() -> StandardMaterial3D:
 	var size := 96

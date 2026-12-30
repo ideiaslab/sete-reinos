@@ -55,6 +55,10 @@ var sun: DirectionalLight3D
 var low_vision: Control
 var guardians: Node3D
 var landmarks: Node3D
+var castles: Node3D
+var port: Node3D
+var roads: Node3D
+var props: Node3D
 var weather: Node3D
 var boat: Node3D
 var sfx: Node
@@ -100,12 +104,24 @@ func _ready() -> void:
 	landmarks = load("res://landmarks.gd").new()
 	landmarks.name = "Landmarks"
 	add_child(landmarks)
+	castles = load("res://castles.gd").new()
+	castles.name = "Castles"
+	add_child(castles)
+	port = load("res://port.gd").new()
+	port.name = "Port"
+	add_child(port)
 	weather = load("res://weather.gd").new()
 	weather.name = "Weather"
 	add_child(weather)
 	boat = load("res://boat.gd").new()
 	boat.name = "Boat"
 	add_child(boat)
+	roads = load("res://roads.gd").new()
+	roads.name = "Roads"
+	add_child(roads)
+	props = load("res://props.gd").new()
+	props.name = "Props"
+	add_child(props)
 	sfx = load("res://sfx.gd").new()
 	sfx.name = "Sfx"
 	add_child(sfx)
@@ -483,6 +499,10 @@ func _apply_quality() -> void:
 		sun.shadow_enabled = quality > 0
 		sun.directional_shadow_max_distance = 140.0 if quality == 1 else 230.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Brilho (bloom) do sol/lua só nas qualidades MÉDIO e ALTO.
+	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		world_env.environment.glow_enabled = quality >= 1
 	if low_vision != null and low_vision.has_method("set_enabled"):
 		low_vision.set_enabled(quality > 0)
 	if low_vision != null and low_vision.has_method("set_base"):
