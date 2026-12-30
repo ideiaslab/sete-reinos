@@ -6,7 +6,7 @@ extends Node3D
 
 const GRASS_COUNT := 9000
 const GRASS_RADIUS := 70.0
-const CHOP_DIST := 3.8
+const CHOP_DIST := 4.6
 const REGROW_TIME := 45.0
 
 var terrain: Node3D
@@ -58,8 +58,8 @@ func _build_trees() -> void:
 		return
 
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.17
-	trunk_mesh.bottom_radius = 0.46
+	trunk_mesh.top_radius = 0.13
+	trunk_mesh.bottom_radius = 0.30
 	trunk_mesh.height = 5.0
 	trunk_mesh.radial_segments = 7
 	trunk_mesh.rings = 1
@@ -109,7 +109,7 @@ func _build_trees() -> void:
 		]
 		for i in range(pn):
 			var s: Dictionary = pines[i]
-			var leaf := Color(0.15, 0.33, 0.20).lerp(Color(0.26, 0.46, 0.25), rng.randf())
+			var leaf := Color(0.12, 0.32, 0.18).lerp(Color(0.30, 0.52, 0.26), rng.randf())
 			if float(s["y"]) > 30.0:
 				leaf = leaf.lerp(Color(0.24, 0.37, 0.30), 0.5)
 			_pine_parts[1].set_instance_color(i, leaf)
@@ -126,7 +126,7 @@ func _build_trees() -> void:
 		]
 		for i in range(on):
 			var s: Dictionary = oaks[i]
-			var leaf := Color(0.25, 0.43, 0.18).lerp(Color(0.42, 0.55, 0.24), rng.randf())
+			var leaf := Color(0.22, 0.44, 0.16).lerp(Color(0.46, 0.60, 0.24), rng.randf())
 			if float(s["y"]) > 30.0:
 				leaf = leaf.lerp(Color(0.34, 0.45, 0.28), 0.5)
 			_oak_parts[1].set_instance_color(i, leaf.lightened(0.05))
@@ -191,6 +191,13 @@ func _tree_spots() -> Array:
 				var a3 := rng.randf_range(0.0, TAU)
 				var r3 := sqrt(rng.randf()) * 28.0
 				_add_spot(spots, bx + cos(a3) * r3, bz + sin(a3) * r3, true)
+
+	# Árvores garantidas perto do centro de cada reino: sempre há madeira por perto.
+	for c in centers:
+		for k in range(16):
+			var a4 := rng.randf_range(0.0, TAU)
+			var r4 := rng.randf_range(13.0, 32.0)
+			_add_spot(spots, c.x + cos(a4) * r4, c.y + sin(a4) * r4, true)
 	return spots
 
 
@@ -202,7 +209,7 @@ func _add_spot(spots: Array, x: float, z: float, near_village: bool) -> void:
 		return
 	var s := rng.randf_range(0.85, 2.3)
 	if rng.randf() < 0.14:
-		s = rng.randf_range(2.4, 3.1)
+		s = rng.randf_range(2.2, 2.8)
 	elif near_village:
 		s = maxf(s, rng.randf_range(1.1, 1.9))
 	spots.append({
@@ -267,6 +274,19 @@ func _animate_trees(delta: float) -> void:
 			_apply_tree(i)
 
 
+# Diz se existe uma árvore em pé ao alcance (para mostrar o botão de cortar).
+func nearest_tree(p: Vector3, dist: float) -> bool:
+	for t in _trees:
+		if int(t["state"]) != 0:
+			continue
+		var pos: Vector3 = t["pos"]
+		if absf(pos.y - p.y) > 6.0:
+			continue
+		if Vector2(pos.x - p.x, pos.z - p.z).length() <= dist:
+			return true
+	return false
+
+
 # Corta até duas árvores em pé perto do ponto. Devolve quantas caíram.
 func chop_near(p: Vector3) -> int:
 	var chopped := 0
@@ -303,7 +323,7 @@ func resolve_collision(p: Vector3, radius: float) -> Vector3:
 			continue
 		var dx := p.x - pos.x
 		var dz := p.z - pos.z
-		var rr := 0.46 * float(t["s"]) + radius
+		var rr := 0.32 * float(t["s"]) + radius
 		var d2 := dx * dx + dz * dz
 		if d2 < rr * rr:
 			var d := sqrt(d2)
@@ -318,24 +338,17 @@ func resolve_collision(p: Vector3, radius: float) -> Vector3:
 
 # ---------- Mato ----------
 func _build_grass() -> void:
-	var blade := CylinderMesh.new()
-	blade.top_radius = 0.02
-	blade.bottom_radius = 0.2
-	blade.height = 1.1
-	blade.radial_segments = 4
-	blade.rings = 1
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1, 1, 1)
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	blade.material = mat
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = blade
+	mm.mesh = _tuft_mesh(mat)
 	mm.instance_count = GRASS_COUNT
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
@@ -377,6 +390,75 @@ func _keep_grass_near_player() -> void:
 	_scatter_grass(p.x, p.z)
 
 
+# Tufo de três folhas finas em cruz. Fica leve (poucos triângulos) e parece mato
+# de verdade, não espinhos.
+func _tuft_mesh(mat: Material) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var h := 0.62
+	var w := 0.075
+	for i in range(3):
+		var a := float(i) * 1.05
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var side := Vector3(-sin(a), 0.0, cos(a)) * w
+		var lean := dir * 0.18
+		var b := verts.size()
+		verts.append(side)
+		verts.append(-side)
+		verts.append(lean + side * 0.25 + Vector3(0.0, h, 0.0))
+		verts.append(lean - side * 0.25 + Vector3(0.0, h, 0.0))
+		for k in range(4):
+			normals.append(Vector3(0.0, 1.0, 0.0))
+		indices.append(b)
+		indices.append(b + 1)
+		indices.append(b + 2)
+		indices.append(b + 1)
+		indices.append(b + 3)
+		indices.append(b + 2)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+var _houses_cache: Array = []
+var _houses_loaded := false
+
+
+func _load_blockers() -> void:
+	if _houses_loaded:
+		return
+	_houses_loaded = true
+	var v := get_parent().get_node_or_null("Villages")
+	if v == null:
+		return
+	var houses = v.get("_houses")
+	if houses != null:
+		_houses_cache = houses
+
+
+# Diz se o ponto cai dentro de uma casa (com margem): o mato não nasce ali.
+func _blocked_spot(x: float, z: float) -> bool:
+	_load_blockers()
+	for h in _houses_cache:
+		var dx: float = x - float(h["x"])
+		var dz: float = z - float(h["z"])
+		var ry: float = float(h["ry"])
+		var cs := cos(ry)
+		var sn := sin(ry)
+		var lx := dx * cs - dz * sn
+		var lz := dx * sn + dz * cs
+		if absf(lx) < float(h["w"]) * 0.5 + 1.2 and absf(lz) < float(h["d"]) * 0.5 + 1.2:
+			return true
+	return false
+
+
 func _scatter_grass(cx: float, cz: float) -> void:
 	for i in range(_grass_count):
 		var a := rng.randf_range(0.0, TAU)
@@ -384,15 +466,15 @@ func _scatter_grass(cx: float, cz: float) -> void:
 		var x := cx + cos(a) * r
 		var z := cz + sin(a) * r
 		var y: float = terrain.height_fast(x, z)
-		var s := 0.7 + rng.randf() * 0.9
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), Vector3(x, y - 0.1, z))
-		if y < 1.3 or y > 160.0:
+		var s := 0.7 + rng.randf() * 0.8
+		var xf := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s)), Vector3(x, y - 0.06, z))
+		if y < 1.3 or y > 160.0 or _blocked_spot(x, z):
 			xf = Transform3D(Basis().scaled(Vector3(0.01, 0.01, 0.01)), Vector3(0.0, -50.0, 0.0))
 		_grass_mm.set_instance_transform(i, xf)
-		var col := Color(0.30, 0.50, 0.24).lerp(Color(0.56, 0.58, 0.28), rng.randf() * 0.8)
+		var col := Color(0.24, 0.46, 0.18).lerp(Color(0.44, 0.58, 0.24), rng.randf())
 		if y < 2.6:
-			col = col.lerp(Color(0.66, 0.62, 0.42), 0.55)
+			col = col.lerp(Color(0.62, 0.58, 0.38), 0.40)
 		# Nas alturas o mato fica mais seco e escuro.
 		if y > 40.0:
-			col = col.lerp(Color(0.40, 0.38, 0.30), clampf((y - 40.0) / 50.0, 0.0, 0.65))
+			col = col.lerp(Color(0.38, 0.40, 0.26), clampf((y - 40.0) / 50.0, 0.0, 0.55))
 		_grass_mm.set_instance_color(i, col)

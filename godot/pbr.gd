@@ -81,15 +81,15 @@ static func plaster_material() -> StandardMaterial3D:
 		for x in range(size):
 			var n := _fbm(float(x) * 0.11, float(y) * 0.11)
 			var fine := _vnoise(float(x) * 0.55, float(y) * 0.55)
-			var v := clampf(0.84 + n * 0.16 + (fine - 0.5) * 0.08, 0.62, 1.0)
+			var v := clampf(0.90 + n * 0.10 + (fine - 0.5) * 0.04, 0.82, 1.0)
 			img.set_pixel(x, y, Color(v, v * 0.985, v * 0.95))
-			heights[y * size + x] = n * 0.65 + fine * 0.35
+			heights[y * size + x] = n * 0.85 + fine * 0.15
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.albedo_texture = ImageTexture.create_from_image(img)
 	mat.normal_enabled = true
-	mat.normal_texture = _normal_tex(size, heights, 2.2)
+	mat.normal_texture = _normal_tex(size, heights, 0.8)
 	mat.roughness = 0.92
 	mat.uv1_scale = Vector3(3.0, 2.0, 1.0)
 	_apply_filter(mat)
@@ -138,7 +138,7 @@ static func bark_material() -> StandardMaterial3D:
 			var fibre := _fbm(float(x) * 0.42, float(y) * 0.06)
 			var knot := _vnoise(float(x) * 0.13, float(y) * 0.13)
 			var v := clampf(0.62 + fibre * 0.32 + (knot - 0.5) * 0.16, 0.35, 1.0)
-			img.set_pixel(x, y, Color(v * 0.86, v * 0.78, v * 0.68))
+			img.set_pixel(x, y, Color(v * 0.62, v * 0.52, v * 0.42))
 			heights[y * size + x] = fibre * 0.7 + knot * 0.3
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = ImageTexture.create_from_image(img)

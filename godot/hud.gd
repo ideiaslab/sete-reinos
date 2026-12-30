@@ -23,6 +23,8 @@ var _bag_open := false
 var _btn_quality: Button
 var _btn_torch: Button
 var _btn_music: Button
+var _btn_menu: Button
+var _actions_box: VBoxContainer
 var _btn_dormir: Button
 var _btn_fire: Button
 var _btn_bag: Button
@@ -189,29 +191,40 @@ func _on_option(i: int) -> void:
 
 
 # ---------- Botões do HUD ----------
+# Botões: só MOCHILA e MENU ficam à vista; o resto abre no MENU para
+# o lado esquerdo não ocupar meia tela.
 func _build_buttons() -> void:
 	var box := VBoxContainer.new()
 	box.name = "Buttons"
 	box.position = Vector2(20.0, 166.0)
-	box.add_theme_constant_override("separation", 5)
+	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
 
 	_btn_bag = _add_button(box, "MOCHILA", "bag")
-	_btn_dormir = _add_button(box, "DORMIR", "sleep")
-	_btn_fire = _add_button(box, "FOGUEIRA", "build")
-	_btn_torch = _add_button(box, "TOCHA", "torch")
-	_btn_quality = _add_button(box, "QUALIDADE", "quality")
-	_btn_music = _add_button(box, "SOM", "music")
+	_btn_menu = _add_button(box, "MENU", "menu")
+
+	_actions_box = VBoxContainer.new()
+	_actions_box.name = "Actions"
+	_actions_box.position = Vector2(20.0, 252.0)
+	_actions_box.add_theme_constant_override("separation", 6)
+	_actions_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_actions_box)
+	_btn_dormir = _add_button(_actions_box, "DORMIR", "sleep")
+	_btn_fire = _add_button(_actions_box, "FOGUEIRA", "build")
+	_btn_torch = _add_button(_actions_box, "TOCHA", "torch")
+	_btn_quality = _add_button(_actions_box, "QUALIDADE", "quality")
+	_btn_music = _add_button(_actions_box, "SOM", "music")
+	_actions_box.hide()
 	refresh_buttons()
 
 
 func _add_button(box: VBoxContainer, text: String, action: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(196.0, 38.0)
+	b.custom_minimum_size = Vector2(170.0, 36.0)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_style_button(b, 14)
+	_style_button(b, 13)
 	b.pressed.connect(_on_hud_button.bind(action))
 	box.add_child(b)
 	return b
@@ -223,6 +236,11 @@ func _on_hud_button(action: String) -> void:
 			close_bag()
 		else:
 			open_bag()
+		return
+	if action == "menu":
+		_actions_box.visible = not _actions_box.visible
+		if _btn_menu != null:
+			_btn_menu.text = "FECHAR MENU" if _actions_box.visible else "MENU"
 		return
 	if game != null and game.has_method("on_button"):
 		game.call("on_button", action)
@@ -374,7 +392,7 @@ func _on_craft(id: String) -> void:
 
 # ---------- Avisos ----------
 func toast(text: String) -> void:
-	_toasts.append({"text": text, "t": 4.5})
+	_toasts.append({"text": text, "t": 5.5})
 	if _toasts.size() > 4:
 		_toasts.pop_front()
 	queue_redraw()
@@ -436,27 +454,33 @@ func _draw() -> void:
 		if float(day.get("rain")) > 0.35:
 			time_text += "  •  chuva"
 
-	draw_string(font, Vector2(24.0, 44.0), realm, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1.0, 0.96, 0.88, 0.95))
+	_label(font, Vector2(24.0, 44.0), realm, 30, Color(1.0, 0.96, 0.88, 0.98))
 	if time_text != "":
-		draw_string(font, Vector2(24.0, 70.0), time_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.93, 0.96, 0.80))
+		_label(font, Vector2(24.0, 70.0), time_text, 18, Color(0.94, 0.95, 0.98, 0.95))
 
 	if player != null:
 		var inv: Dictionary = player.get("inv")
 		var line := "Madeira %d    Pedra %d    Fibra %d    Moedas %d" % [
 			int(inv.get("madeira", 0)), int(inv.get("pedra", 0)), int(inv.get("fibra", 0)), int(player.get("coins"))
 		]
-		draw_string(font, Vector2(24.0, 96.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.92, 0.93, 0.96, 0.86))
+		_label(font, Vector2(24.0, 96.0), line, 17, Color(0.95, 0.96, 0.98, 0.98))
 		var extra := "Peixe %d    Ovo %d    Cristais %d/7    Fragmentos %d/21" % [
 			int(inv.get("peixe", 0)), int(inv.get("ovo", 0)),
 			int(game.get("guardians").call("count_taken", "cristal")) if game != null and game.get("guardians") != null else 0,
 			int(game.get("guardians").call("count_taken", "fragmento")) if game != null and game.get("guardians") != null else 0,
 		]
-		draw_string(font, Vector2(24.0, 120.0), extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.85, 0.90, 0.98, 0.82))
+		_label(font, Vector2(24.0, 121.0), extra, 16, Color(0.93, 0.96, 1.0, 0.98))
 		if game != null and game.has_method("get_next_quest_text"):
-			draw_string(font, Vector2(24.0, 144.0), String(game.call("get_next_quest_text")), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.86, 0.55, 0.90))
+			_label(font, Vector2(24.0, 146.0), String(game.call("get_next_quest_text")), 16, Color(1.0, 0.90, 0.60, 1.0))
 
 	_draw_minimap(pos)
 	_draw_toasts(font)
+
+
+# Texto com contorno escuro: aparece bem sobre céu claro, casa ou chão.
+func _label(font: Font, pos: Vector2, text: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
+	draw_string_outline(font, pos, text, align, width, size, 5, Color(0.02, 0.03, 0.05, 0.80 * color.a))
+	draw_string(font, pos, text, align, width, size, color)
 
 
 func _draw_toasts(font: Font) -> void:
@@ -466,9 +490,9 @@ func _draw_toasts(font: Font) -> void:
 		var text: String = String(t["text"])
 		var w := 560.0
 		var x := size.x * 0.5 - w * 0.5
-		draw_rect(Rect2(x, y - 22.0, w, 30.0), Color(0.05, 0.07, 0.10, 0.72 * a), true)
-		draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_CENTER, w, 17, Color(1.0, 0.94, 0.82, a))
-		y += 34.0
+		draw_rect(Rect2(x, y - 24.0, w, 34.0), Color(0.04, 0.06, 0.09, 0.86 * a), true)
+		_label(font, Vector2(x, y), text, 18, Color(1.0, 0.94, 0.82, a), HORIZONTAL_ALIGNMENT_CENTER, w)
+		y += 38.0
 
 
 func _draw_minimap(p: Vector3) -> void:
@@ -502,7 +526,7 @@ func _draw_minimap(p: Vector3) -> void:
 	draw_circle(me, 4.5, Color(1.0, 0.35, 0.25))
 	draw_circle(me, 2.0, Color(1.0, 0.95, 0.9))
 	var font := ThemeDB.fallback_font
-	draw_string(font, _map_pos + Vector2(8.0, MAP_H + 20.0), "Mapa dos Sete Reinos", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.9, 0.92, 0.96, 0.7))
+	_label(font, _map_pos + Vector2(4.0, MAP_H + 24.0), "Mapa dos Sete Reinos", 14, Color(0.95, 0.96, 0.99, 0.95))
 
 
 func _to_map(v: Vector2, _player_pos: Vector3) -> Vector2:

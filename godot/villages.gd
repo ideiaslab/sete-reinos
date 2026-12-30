@@ -22,6 +22,7 @@ var rng := RandomNumberGenerator.new()
 var _walls: MultiMesh
 var _roofs: MultiMesh
 var _doors: MultiMesh
+var _bases: MultiMesh
 var _lamps: MultiMesh
 var _lamps_glow: MultiMesh
 var _houses: Array = []
@@ -38,6 +39,32 @@ func _ready() -> void:
 	_build_meshes()
 
 
+func _tree_near(x: float, z: float, gap: float) -> bool:
+	var sc := get_parent().get_node_or_null("Scenery")
+	if sc == null:
+		return false
+	var trees = sc.get("_trees")
+	if trees == null:
+		return false
+	for t in trees:
+		var pos: Vector3 = t["pos"]
+		if Vector2(pos.x - x, pos.z - z).length() < gap:
+			return true
+	return false
+
+
+# Quanto o terreno varia nos cantos da casa: quanto menor, mais plana é a obra.
+func _slope_at(x: float, z: float, w: float, d: float) -> float:
+	var h0: float = terrain.terrain_height(x, z)
+	var worst := 0.0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var hh: float = terrain.terrain_height(x + sx * w * 0.5, z + sz * d * 0.5)
+			worst = maxf(worst, absf(hh - h0))
+	return worst
+
+
+# Escolhe o ponto mais plano possível para cada casa e evita árvores.
 func _place_houses() -> void:
 	for region in terrain.REGIONS:
 		var name: String = region["name"]
@@ -45,9 +72,11 @@ func _place_houses() -> void:
 		var style: Dictionary = STYLES.get(name, STYLES["Tadeu"])
 		var used: Array = []
 		for i in range(HOUSES_PER_REALM):
-			for attempt in range(24):
+			var best := {}
+			var best_slope := 9999.0
+			for attempt in range(36):
 				var a := (float(i) / float(HOUSES_PER_REALM)) * TAU + rng.randf_range(-0.32, 0.32)
-				var r := rng.randf_range(26.0, 58.0)
+				var r := rng.randf_range(30.0, 64.0)
 				var x := center.x + cos(a) * r
 				var z := center.y + sin(a) * r
 				var y: float = terrain.terrain_height(x, z)
@@ -62,23 +91,25 @@ func _place_houses() -> void:
 						break
 				if clash:
 					continue
-				used.append(Vector2(x, z))
-				var w := rng.randf_range(6.0, 8.6)
-				var d := rng.randf_range(4.6, 6.4)
-				var h := rng.randf_range(3.2, 4.4)
-				_houses.append({
-					"x": x,
-					"y": y,
-					"z": z,
-					"w": w,
-					"d": d,
-					"h": h,
-					"ry": rng.randf_range(0.0, TAU),
-					"wall": style["wall"],
-					"roof": style["roof"],
-					"door": style["door"],
-				})
-				break
+				if _tree_near(x, z, 5.5):
+					continue
+				var w := rng.randf_range(6.0, 8.2)
+				var d := rng.randf_range(4.6, 6.0)
+				var h := rng.randf_range(3.2, 4.2)
+				var slope := _slope_at(x, z, w + 0.7, d + 0.7)
+				if slope < best_slope:
+					best_slope = slope
+					best = {
+						"x": x, "y": y, "z": z, "w": w, "d": d, "h": h,
+						"ry": rng.randf_range(0.0, TAU),
+						"wall": style["wall"], "roof": style["roof"], "door": style["door"],
+					}
+				if slope < 0.9:
+					break
+			if best.is_empty():
+				continue
+			used.append(Vector2(float(best["x"]), float(best["z"])))
+			_houses.append(best)
 
 
 func _place_lamps() -> void:
@@ -133,7 +164,8 @@ func _build_meshes() -> void:
 	if count > 0:
 		_walls = _new_multi(box, count, true)
 		_roofs = _new_multi(roof_mesh, count, true)
-		_doors = _new_multi(door_mesh, count, true)
+		_doors = _new_multi(door_mesh, count * 2, true)
+		_bases = _new_multi(box, count, true)
 
 	for i in range(count):
 		var h: Dictionary = _houses[i]
@@ -147,9 +179,16 @@ func _build_meshes() -> void:
 		_walls.set_instance_color(i, h["wall"])
 		_roofs.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w * 1.14, hh * 0.55, d * 1.16)), pos + Vector3(0.0, hh + hh * 0.27, 0.0)))
 		_roofs.set_instance_color(i, h["roof"])
-		var door_local := Vector3(0.0, hh * 0.24, d * 0.5 + 0.06)
-		_doors.set_instance_transform(i, Transform3D(rot.scaled(Vector3(1.3, hh * 0.48, 0.16)), pos + rot * door_local))
-		_doors.set_instance_color(i, h["door"])
+		# Fundação de pedra: cobre a encosta e a casa não afunda nem flutua.
+		_bases.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w + 0.7, 3.0, d + 0.7)), pos + Vector3(0.0, -1.42, 0.0)))
+		_bases.set_instance_color(i, Color(0.62, 0.62, 0.64))
+		# Porta nas duas faces maiores (frente e fundos).
+		var door_size := Vector3(1.25, hh * 0.48, 0.16)
+		for side in [1.0, -1.0]:
+			var door_local := Vector3(0.0, hh * 0.24, (d * 0.5 + 0.06) * side)
+			var di := i * 2 + (0 if side > 0.0 else 1)
+			_doors.set_instance_transform(di, Transform3D(rot.scaled(door_size), pos + rot * door_local))
+			_doors.set_instance_color(di, h["door"])
 
 		# Colisão da casa inteira (parede + telhado): não dá para atravessar.
 		var body := StaticBody3D.new()
@@ -175,14 +214,17 @@ func _build_meshes() -> void:
 	post_mat.metallic = 0.5
 	post.material = post_mat
 
-	var lantern := BoxMesh.new()
-	lantern.size = Vector3(0.36, 0.46, 0.36)
+	var lantern := SphereMesh.new()
+	lantern.radius = 0.17
+	lantern.height = 0.40
+	lantern.radial_segments = 8
+	lantern.rings = 4
 	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = Color(1.0, 0.86, 0.60)
+	glow_mat.albedo_color = Color(1.0, 0.84, 0.56)
 	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.72, 0.38)
-	glow_mat.emission_energy_multiplier = 2.4
-	glow_mat.roughness = 0.4
+	glow_mat.emission = Color(1.0, 0.70, 0.36)
+	glow_mat.emission_energy_multiplier = 2.1
+	glow_mat.roughness = 0.35
 	lantern.material = glow_mat
 
 	var lc := _lamp_spots.size()

@@ -177,12 +177,12 @@ func _make_npc(data: Dictionary, ground: Color, pos: Vector3) -> Node3D:
 
 	var label := Label3D.new()
 	label.text = "%s\no %s" % [data["name"], data["role"]]
-	label.font_size = 42
-	label.pixel_size = 0.006
+	label.font_size = 46
+	label.pixel_size = 0.0075
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.modulate = Color(1.0, 0.97, 0.88)
-	label.outline_size = 8
+	label.outline_size = 14
 	label.position = Vector3(0.0, 2.55, 0.0)
 	root.add_child(label)
 

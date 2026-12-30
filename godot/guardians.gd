@@ -226,12 +226,12 @@ func _build_guardians() -> void:
 
 		var label := Label3D.new()
 		label.text = "Guardião de %s" % realm
-		label.font_size = 42
-		label.pixel_size = 0.008
+		label.font_size = 50
+		label.pixel_size = 0.011
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
-		label.modulate = Color(1.0, 0.93, 0.72)
-		label.outline_size = 8
+		label.modulate = Color(1.0, 0.96, 0.82)
+		label.outline_size = 14
 		label.position = Vector3(0.0, 3.7, 0.0)
 		root.add_child(label)
 
@@ -298,12 +298,12 @@ func _build_crystals() -> void:
 
 		var label := Label3D.new()
 		label.text = "Cristal de %s" % realm
-		label.font_size = 36
-		label.pixel_size = 0.007
+		label.font_size = 44
+		label.pixel_size = 0.009
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true
-		label.modulate = Color(0.86, 0.95, 1.0)
-		label.outline_size = 8
+		label.modulate = Color(0.90, 0.97, 1.0)
+		label.outline_size = 14
 		label.position = Vector3(0.0, 3.2, 0.0)
 		root.add_child(label)
 

@@ -13,8 +13,8 @@ const RECIPES := [
 	{"id": "botas", "name": "Botas de corredor", "need": {"fibra": 3, "madeira": 2}, "effect": "Anda 30% mais rápido.", "price": 22},
 	{"id": "cajado", "name": "Cajado de pedra", "need": {"madeira": 2, "pedra": 3}, "effect": "Alcança itens e cristais de mais longe.", "price": 24},
 	{"id": "tocha", "name": "Tocha", "need": {"madeira": 1, "fibra": 2}, "effect": "Luz que anda com você.", "price": 16},
-	{"id": "machado", "name": "Machado de lenhador", "need": {"madeira": 3, "pedra": 2}, "effect": "Cada árvore rende +2 madeira.", "price": 20},
-	{"id": "picareta", "name": "Picareta de pedra", "need": {"madeira": 2, "pedra": 3}, "effect": "Cada pedra rende +1 pedra.", "price": 18},
+	{"id": "machado", "name": "Machado de lenhador", "need": {"madeira": 3, "pedra": 2}, "effect": "Corta árvores. Sem ele, a árvore não cai. Cada árvore dá 3 madeiras.", "price": 20},
+	{"id": "picareta", "name": "Picareta de pedra", "need": {"madeira": 2, "fibra": 2}, "effect": "Minera pedra. Sem ela, as pedras do chão não são recolhidas.", "price": 18},
 ]
 
 const ACH := {
@@ -767,6 +767,14 @@ func do_action(kind: String, target: Node3D) -> void:
 					_exit_boat()
 				else:
 					_fish()
+		"need_machado":
+			toast("Precisa de um machado para cortar árvores. Crie na MOCHILA (3 madeira + 2 pedra) ou compre na loja.")
+			if sfx != null:
+				sfx.play("error")
+		"need_picareta":
+			toast("Precisa de uma picareta para minerar pedra. Crie na MOCHILA (2 madeira + 2 fibra) ou compre na loja.")
+			if sfx != null:
+				sfx.play("error")
 
 
 func _fish() -> void:

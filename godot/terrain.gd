@@ -536,7 +536,7 @@ func _ground_color(x: float, z: float) -> Color:
 
 func _build_ocean() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(20000.0, 20000.0)
+	plane.size = Vector2(60000.0, 60000.0)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.106, 0.357, 0.510)
 	material.roughness = 0.32

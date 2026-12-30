@@ -44,6 +44,7 @@ var _torch_root: Node3D = null
 var _torch_light: OmniLight3D = null
 var _torch_t := 0.0
 var _horse: Node3D = null
+var _cam_dist := CAM_DIST
 
 
 func _ready() -> void:
@@ -130,8 +131,9 @@ func _build_torch() -> void:
 func _apply_view() -> void:
 	if _pivot != null:
 		_pivot.position.y = (EYE_FIRST if first_person else EYE_THIRD) + (0.85 if riding else 0.0)
+	_cam_dist = CAM_DIST
 	if _cam != null:
-		_cam.position.z = 0.0 if first_person else CAM_DIST
+		_cam.position = Vector3(0.0, 0.0, 0.0 if first_person else CAM_DIST)
 	if _avatar != null:
 		_avatar.visible = not first_person
 	if first_person:
@@ -279,6 +281,9 @@ func _physics_process(delta: float) -> void:
 		# Colisão com árvores, moradores e animais (as casas e os postes já têm corpo sólido).
 		_resolve_soft_collisions()
 
+	# Câmera em 3ª pessoa: não atravessa casa, árvore, pedra nem chão.
+	_update_camera(delta)
+
 	# Tocha: luz mais forte à noite, chama balançando de leve.
 	_update_torch(delta)
 
@@ -308,6 +313,34 @@ func _physics_process(delta: float) -> void:
 		if terrain != null and terrain.has_method("spawn_point"):
 			global_position = terrain.spawn_point()
 			velocity = Vector3.ZERO
+
+
+func _update_camera(delta: float) -> void:
+	if _cam == null or _pivot == null or first_person:
+		return
+	var origin: Vector3 = _pivot.global_position
+	var back: Vector3 = _pivot.global_transform.basis.z
+	var want := CAM_DIST
+	var space := get_world_3d().direct_space_state
+	if space != null:
+		var q := PhysicsRayQueryParameters3D.create(origin, origin + back * CAM_DIST)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			want = clampf(origin.distance_to(hit["position"]) - 0.4, 1.1, CAM_DIST)
+	# Encurta na hora quando bate; volta devagar quando o caminho fica livre.
+	if want < _cam_dist:
+		_cam_dist = want
+	else:
+		_cam_dist = lerpf(_cam_dist, want, clampf(delta * 4.0, 0.0, 1.0))
+	_cam.position = Vector3(0.0, 0.0, _cam_dist)
+	# Nunca fica abaixo do chão.
+	var terrain := get_parent().get_node_or_null("Terrain")
+	if terrain != null:
+		var cg := _cam.global_position
+		var min_y: float = terrain.height_fast(cg.x, cg.z) + 0.55
+		if cg.y < min_y:
+			_cam.global_position = Vector3(cg.x, min_y, cg.z)
 
 
 func _update_torch(delta: float) -> void:
@@ -365,24 +398,30 @@ func _try_interact() -> void:
 		return
 
 	var p := global_position
-	# Corta árvores perto e recolhe itens do chão.
+	var c_now := _crafted()
+	var has_axe := bool(c_now.get("machado", false))
+	var has_pick := bool(c_now.get("picareta", false))
+	# Corta árvores perto (só com machado) e recolhe itens do chão.
 	var scenery := parent.get_node_or_null("Scenery")
-	var chopped := 0
-	if scenery != null and scenery.has_method("chop_near") and not in_boat:
-		chopped = scenery.chop_near(p)
-		if chopped > 0:
-			var bonus := 2 if bool(_crafted().get("machado", false)) else 0
-			for i in range(chopped):
-				add_item("madeira", 2 + bonus)
-			tree_felled.emit(chopped)
+	var tree_near := false
+	if scenery != null and not in_boat:
+		if has_axe and scenery.has_method("chop_near"):
+			var chopped: int = int(scenery.chop_near(p))
+			if chopped > 0:
+				for i in range(chopped):
+					add_item("madeira", 3)
+				tree_felled.emit(chopped)
+		if scenery.has_method("nearest_tree"):
+			tree_near = bool(scenery.nearest_tree(p, 4.6))
 
-	var reach := 2.4 + (0.9 if bool(_crafted().get("cajado", false)) else 0.0)
+	var reach := 2.8 + (0.9 if bool(c_now.get("cajado", false)) else 0.0)
 	var pickups := parent.get_node_or_null("Pickups")
+	var stone_near := false
 	if pickups != null and pickups.has_method("collect_near"):
-		for kind in pickups.collect_near(p, reach):
+		for kind in pickups.collect_near(p, reach, has_pick):
 			add_item(String(kind), 1)
-			if String(kind) == "pedra" and bool(_crafted().get("picareta", false)):
-				add_item("pedra", 1)
+		if not has_pick and pickups.has_method("near_kind"):
+			stone_near = bool(pickups.near_kind("pedra", p, reach))
 
 	# Cristais e fragmentos: recolhe ao passar perto.
 	var guardians := parent.get_node_or_null("Guardians")
@@ -394,6 +433,7 @@ func _try_interact() -> void:
 	near_npc = null
 	interact_kind = ""
 	interact_target = null
+	action_label = ""
 	var best_d := 9999.0
 	var npcs := parent.get_node_or_null("Npcs")
 	if npcs != null and npcs.has_method("nearest"):
@@ -461,11 +501,22 @@ func _try_interact() -> void:
 			if p.y < 2.7 and t.height_fast(p.x, p.z) < 2.6:
 				interact_kind = "fish"
 				action_label = "PESCAR"
+		if interact_kind == "":
+			if tree_near and not has_axe:
+				interact_kind = "need_machado"
+				action_label = "CORTAR"
+			elif stone_near and not has_pick:
+				interact_kind = "need_picareta"
+				action_label = "PEDRA"
 	if interact_kind != "":
 		if interact_kind == "npc":
 			action_label = "FALAR"
 		elif interact_kind == "guardian":
 			action_label = "FALAR"
+		elif interact_kind == "need_machado":
+			action_label = "CORTAR"
+		elif interact_kind == "need_picareta":
+			action_label = "PEDRA"
 
 
 func terrain_of(parent: Node) -> Node3D:

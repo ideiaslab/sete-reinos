@@ -1,12 +1,15 @@
 extends Control
 
-# Controles de toque: joystick, arrastar para olhar, pular e o botão de conversa.
+# Controles de toque: joystick, arrastar para olhar, pular, ação e câmera.
+# Os botões ficam separados, com espaço entre eles, e com fundo escuro para
+# aparecer bem contra o céu claro.
 
-const JOY_R := 110.0
+const JOY_R := 100.0
 const JOY_DEAD := 0.12
-const JUMP_R := 64.0
-const ACTION_R := 56.0
-const VIEW_R := 44.0
+const JUMP_R := 56.0
+const ACTION_R := 50.0
+const VIEW_R := 40.0
+const GAP := 14.0
 
 var move := Vector2.ZERO
 var look_delta := Vector2.ZERO
@@ -32,19 +35,21 @@ func _ready() -> void:
 
 
 func _joy_center_now() -> Vector2:
-	return Vector2(JOY_R + 46.0, size.y - JOY_R - 46.0)
+	return Vector2(JOY_R + 40.0, size.y - JOY_R - 40.0)
 
 
 func _jump_center_now() -> Vector2:
-	return Vector2(size.x - JUMP_R - 52.0, size.y - JUMP_R - 46.0)
+	return Vector2(size.x - JUMP_R - 40.0, size.y - JUMP_R - 40.0)
 
 
 func _action_center_now() -> Vector2:
-	return Vector2(size.x - JUMP_R - 52.0, size.y - JUMP_R * 2.0 - 88.0)
+	var j := _jump_center_now()
+	return Vector2(j.x, j.y - JUMP_R - ACTION_R - GAP)
 
 
 func _view_center_now() -> Vector2:
-	return Vector2(size.x - JUMP_R - 52.0, size.y - JUMP_R * 2.0 - 88.0 - 112.0)
+	var a := _action_center_now()
+	return Vector2(a.x, a.y - ACTION_R - VIEW_R - GAP)
 
 
 func _input(event: InputEvent) -> void:
@@ -71,7 +76,7 @@ func _start(index: int, pos: Vector2) -> void:
 		view_queued = true
 		queue_redraw()
 		return
-	if action_label != "" and pos.distance_to(_action_center_now()) < ACTION_R * 1.2:
+	if action_label != "" and pos.distance_to(_action_center_now()) < ACTION_R * 1.25:
 		action_queued = true
 		queue_redraw()
 		return
@@ -123,26 +128,37 @@ func _update_move(pos: Vector2) -> void:
 		move = v
 
 
+func _text(font: Font, center: Vector2, text: String, fsize: int, col: Color) -> void:
+	var w := 150.0
+	var pos := Vector2(center.x - w * 0.5, center.y + float(fsize) * 0.36)
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, 4, Color(0.02, 0.03, 0.05, 0.85 * col.a))
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, w, fsize, col)
+
+
 func _draw() -> void:
-	var base := Color(1, 1, 1, 0.20)
-	var ring := Color(1, 1, 1, 0.45)
+	var fill := Color(0.05, 0.08, 0.12, 0.50)
+	var ring := Color(1, 1, 1, 0.70)
 	var font := ThemeDB.fallback_font
+
 	var jc := _joy_center_now()
 	var kc := jc if _joy_index == -1 else _knob
-	draw_circle(jc, JOY_R, base)
+	draw_circle(jc, JOY_R, Color(0.05, 0.08, 0.12, 0.34))
 	draw_arc(jc, JOY_R, 0.0, TAU, 48, ring, 3.0, true)
-	draw_circle(kc, JOY_R * 0.42, Color(1, 1, 1, 0.55))
+	draw_circle(kc, JOY_R * 0.42, Color(1, 1, 1, 0.66))
+
 	var jb := _jump_center_now()
-	draw_circle(jb, JUMP_R, Color(1, 1, 1, 0.22))
+	draw_circle(jb, JUMP_R, fill)
 	draw_arc(jb, JUMP_R, 0.0, TAU, 40, ring, 3.0, true)
-	draw_string(font, jb + Vector2(-30.0, 7.0), "PULAR", HORIZONTAL_ALIGNMENT_CENTER, 60, 18, Color(1, 1, 1, 0.85))
+	_text(font, jb, "PULAR", 16, Color(1, 1, 1, 0.96))
+
 	if action_label != "":
 		var ab := _action_center_now()
-		draw_circle(ab, ACTION_R, Color(1.0, 0.86, 0.55, 0.28))
-		draw_arc(ab, ACTION_R, 0.0, TAU, 40, Color(1.0, 0.9, 0.65, 0.6), 3.0, true)
-		draw_string(font, ab + Vector2(-40.0, 7.0), action_label, HORIZONTAL_ALIGNMENT_CENTER, 80, 17, Color(1, 1, 1, 0.9))
+		draw_circle(ab, ACTION_R, Color(0.42, 0.32, 0.10, 0.66))
+		draw_arc(ab, ACTION_R, 0.0, TAU, 40, Color(1.0, 0.88, 0.58, 0.95), 3.0, true)
+		_text(font, ab, action_label, 15, Color(1.0, 0.96, 0.84, 1.0))
+
 	var vb := _view_center_now()
-	draw_circle(vb, VIEW_R, Color(1, 1, 1, 0.20))
+	draw_circle(vb, VIEW_R, fill)
 	draw_arc(vb, VIEW_R, 0.0, TAU, 36, ring, 3.0, true)
-	draw_string(font, vb + Vector2(-40.0, -2.0), "CÂMERA", HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.80))
-	draw_string(font, vb + Vector2(-40.0, 19.0), view_label, HORIZONTAL_ALIGNMENT_CENTER, 80, 18, Color(1.0, 0.92, 0.70, 0.95))
+	_text(font, vb + Vector2(0.0, -8.0), "CÂMERA", 12, Color(1, 1, 1, 0.92))
+	_text(font, vb + Vector2(0.0, 11.0), view_label, 17, Color(1.0, 0.92, 0.70, 0.99))

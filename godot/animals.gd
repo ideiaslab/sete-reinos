@@ -89,7 +89,14 @@ func _part(parent: Node3D, mesh: Mesh, pos: Vector3, rot: Vector3 = Vector3.ZERO
 func _make_animal(kind: String, pos: Vector3) -> void:
 	var info: Dictionary = KINDS[kind]
 	var root := Node3D.new()
-	root.position = pos
+	var size0: Vector3 = info["size"]
+	# As patas ficam um pouco abaixo da raiz: baixa o animal para pisar no chão.
+	var foot: float = size0.y * 0.29
+	# Usa a mesma altura da grade que o andar usa: sem degrau ao acordar.
+	var gy: float = pos.y
+	if terrain != null:
+		gy = terrain.height_fast(pos.x, pos.z)
+	root.position = Vector3(pos.x, gy - foot, pos.z)
 
 	var size: Vector3 = info["size"]
 	var hs: float = info["head_size"]
@@ -198,7 +205,8 @@ func _make_animal(kind: String, pos: Vector3) -> void:
 		"target": _wander_point(pos),
 		"wait": rng.randf_range(0.0, 2.0),
 		"phase": rng.randf_range(0.0, TAU),
-		"base_y": pos.y,
+		"base_y": gy - foot,
+		"foot": foot,
 		"speed": float(info["speed"]),
 		"radius": maxf(size.x, size.z) * 0.45 + 0.15,
 		"ready": 0.0,
@@ -247,7 +255,7 @@ func _process(delta: float) -> void:
 		node.position.x += dir.x * speed * delta
 		node.position.z += dir.z * speed * delta
 		var y: float = terrain.height_fast(node.position.x, node.position.z)
-		a["base_y"] = maxf(y, 1.2)
+		a["base_y"] = maxf(y, 1.2) - float(a["foot"])
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 6.0, 0.0, 1.0))
 		phase += delta * (4.0 + speed * 2.4)
 		a["phase"] = phase
