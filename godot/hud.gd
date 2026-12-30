@@ -398,6 +398,12 @@ func toast(text: String) -> void:
 			t["t"] = 4.5
 			queue_redraw()
 			return
+		# Aviso de qualidade novo substitui o anterior (não mostra dois juntos).
+		if text.begins_with("Qualidade gráfica") and String(t["text"]).begins_with("Qualidade gráfica"):
+			t["text"] = text
+			t["t"] = 4.5
+			queue_redraw()
+			return
 	_toasts.append({"text": text, "t": 4.5})
 	if _toasts.size() > 2:
 		_toasts.pop_front()

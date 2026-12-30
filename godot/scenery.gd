@@ -5,6 +5,7 @@ extends Node3D
 # tamanhos variados. A árvore cortada tomba com animação e volta a crescer.
 
 const GRASS_COUNT := 9000
+const GRASS_MAX := 14000
 const GRASS_RADIUS := 70.0
 const CHOP_DIST := 4.6
 const REGROW_TIME := 45.0
@@ -375,7 +376,8 @@ func _build_grass() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.mesh = _tuft_mesh(mat, 0.44, 0.055)
-	mm.instance_count = GRASS_COUNT
+	# O buffer guarda o máximo (ALTO = 14000); a qualidade só esconde instâncias.
+	mm.instance_count = GRASS_MAX
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Grass"
 	mmi.multimesh = mm
@@ -385,12 +387,13 @@ func _build_grass() -> void:
 	_grass_mmi = mmi
 	mm.visible_instance_count = _grass_count
 
-	# Flores pequenas espalhadas no mato: rosa, branco e amarelo.
+	# Flores pequenas espalhadas no mato: rosa, branco, amarelo e lilás.
+	# Antes eram 900 e pareciam papéis soltos no chão; agora são poucas e miúdas.
 	var fm := MultiMesh.new()
 	fm.transform_format = MultiMesh.TRANSFORM_3D
 	fm.use_colors = true
-	fm.mesh = _tuft_mesh(mat, 0.17, 0.075)
-	_flower_count = GRASS_COUNT / 10
+	fm.mesh = _tuft_mesh(mat, 0.13, 0.032)
+	_flower_count = GRASS_COUNT / 24
 	fm.instance_count = _flower_count
 	var fmmi := MultiMeshInstance3D.new()
 	fmmi.name = "Flowers"
@@ -402,10 +405,10 @@ func _build_grass() -> void:
 
 # Qualidade gráfica: 0 baixo, 1 médio, 2 alto. Muda a quantidade de mato.
 func set_quality(q: int) -> void:
-	var counts := [4000, 9000, 14000]
+	var counts := [4000, 9000, GRASS_MAX]
 	var radii := [50.0, 75.0, 95.0]
 	q = clampi(q, 0, 2)
-	var new_count: int = counts[q]
+	var new_count: int = mini(int(counts[q]), _grass_mm.instance_count) if _grass_mm != null else int(counts[q])
 	var new_radius: float = radii[q]
 	if new_count == _grass_count and is_equal_approx(new_radius, _grass_radius):
 		return
@@ -538,13 +541,14 @@ func _scatter_grass(cx: float, cz: float) -> void:
 		var col := Color(0.22, 0.50, 0.15).lerp(Color(0.48, 0.68, 0.24), rng.randf())
 		if y < 2.6:
 			col = col.lerp(Color(0.64, 0.60, 0.38), 0.35)
-		# Nas alturas o mato fica mais seco e escuro.
+		# Só a montanha de gelo (Isaac) seca e perde o mato nas alturas.
 		if y > 40.0:
-			col = col.lerp(Color(0.40, 0.44, 0.30), clampf((y - 40.0) / 50.0, 0.0, 0.55))
-		# Na neve o mato some.
-		if y > 54.0 and _grass_mm != null:
-			xf = hidden
-			_grass_mm.set_instance_transform(i, xf)
+			var reg: String = terrain.region_at(x, z)
+			if reg == "Isaac":
+				col = col.lerp(Color(0.40, 0.44, 0.30), clampf((y - 40.0) / 50.0, 0.0, 0.55))
+				if y > 50.0:
+					xf = hidden
+					_grass_mm.set_instance_transform(i, xf)
 		_grass_mm.set_instance_color(i, col)
 	if _flower_mm == null:
 		return
@@ -555,9 +559,9 @@ func _scatter_grass(cx: float, cz: float) -> void:
 		var x2 := cx + cos(a2) * r2
 		var z2 := cz + sin(a2) * r2
 		var y2: float = terrain.height_fast(x2, z2)
-		var s2 := 0.8 + rng.randf() * 0.6
-		var xf2 := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s2, s2, s2)), Vector3(x2, y2 + 0.05, z2))
-		if y2 < 1.4 or y2 > 54.0 or _blocked_spot(x2, z2):
+		var s2 := 0.7 + rng.randf() * 0.4
+		var xf2 := Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s2, s2, s2)), Vector3(x2, y2 - 0.02, z2))
+		if y2 < 1.4 or _blocked_spot(x2, z2) or (y2 > 50.0 and terrain.region_at(x2, z2) == "Isaac"):
 			xf2 = hidden
 		_flower_mm.set_instance_transform(i, xf2)
 		_flower_mm.set_instance_color(i, flower_cols[rng.randi_range(0, flower_cols.size() - 1)])

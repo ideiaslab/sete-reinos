@@ -167,8 +167,6 @@ func _process(delta: float) -> void:
 	if _check_t <= 0.0:
 		_check_t = 0.4
 		_track_realm()
-		if quality == 2 and low_vision != null and low_vision.has_method("set_base"):
-			low_vision.set_base(0.14)
 	_save_t -= delta
 	if _save_t <= 0.0:
 		_save_t = SAVE_EVERY
@@ -503,10 +501,10 @@ func _apply_quality() -> void:
 	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
 		world_env.environment.glow_enabled = quality >= 1
+	# O desfoque de tela cheia (low vision) deixava o jogo borrado nas qualidades
+	# MÉDIO e ALTO. Fica sempre desligado: a qualidade só muda sombra, brilho e mato.
 	if low_vision != null and low_vision.has_method("set_enabled"):
-		low_vision.set_enabled(quality > 0)
-	if low_vision != null and low_vision.has_method("set_base"):
-		low_vision.set_base(0.10 if quality < 2 else 0.14)
+		low_vision.set_enabled(false)
 	if scenery != null and scenery.has_method("set_quality"):
 		scenery.set_quality(quality)
 	if hud != null and hud.has_method("refresh_buttons"):

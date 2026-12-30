@@ -4,6 +4,7 @@ extends Node3D
 # placas com o nome do reino. E os cristais roxos da floresta de Matheus.
 
 var terrain: Node3D
+var _scenery: Node3D
 var _boxes: Array = []
 var _cylinders: Array = []
 var _crystals: Array = []
@@ -21,6 +22,7 @@ func _ready() -> void:
 	if terrain == null:
 		return
 	rng.seed = 515073
+	_scenery = get_parent().get_node_or_null("Scenery")
 	var v := get_parent().get_node_or_null("Villages")
 	if v != null:
 		var h = v.get("_houses")
@@ -38,6 +40,12 @@ func _ready() -> void:
 
 func _y(x: float, z: float) -> float:
 	return terrain.height_fast(x, z)
+
+
+# O mato não nasce embaixo do poço, das tendas, dos bancos e das placas.
+func _blob(x: float, z: float, r: float) -> void:
+	if _scenery != null and _scenery.has_method("add_path_blob"):
+		_scenery.call("add_path_blob", x, z, r)
 
 
 func _clear_of_houses(p: Vector2, gap: float) -> bool:
@@ -99,6 +107,7 @@ func _village(center: Vector2, realm: String, idx: int) -> void:
 
 
 func _sign(pos: Vector3, text: String, wood_c: Color, wood_d: Color) -> void:
+	_blob(pos.x, pos.z, 1.4)
 	_boxes.append({"pos": pos + Vector3(0.0, 1.3, 0.0), "size": Vector3(0.2, 2.6, 0.2), "color": wood_d, "ry": 0.0, "kind": "wood"})
 	_boxes.append({"pos": pos + Vector3(0.0, 2.25, 0.0), "size": Vector3(2.4, 0.9, 0.14), "color": wood_c, "ry": 0.0, "kind": "wood"})
 	var label := Label3D.new()
@@ -113,6 +122,7 @@ func _sign(pos: Vector3, text: String, wood_c: Color, wood_d: Color) -> void:
 
 
 func _well(pos: Vector3, stone_c: Color, wood_c: Color, wood_d: Color) -> void:
+	_blob(pos.x, pos.z, 2.4)
 	_cylinders.append({"pos": pos + Vector3(0.0, 0.45, 0.0), "sc": Vector3(1.05, 0.95, 1.05), "color": stone_c})
 	_cylinders.append({"pos": pos + Vector3(0.0, 0.88, 0.0), "sc": Vector3(0.82, 0.10, 0.82), "color": Color(0.14, 0.42, 0.58)})
 	for sx in [-1.0, 1.0]:
@@ -132,6 +142,7 @@ func _well(pos: Vector3, stone_c: Color, wood_c: Color, wood_d: Color) -> void:
 
 
 func _stall(pos: Vector3, seed_f: float, wood_c: Color, wood_d: Color, cloth: Color) -> void:
+	_blob(pos.x, pos.z, 2.6)
 	var ry := seed_f * 0.7
 	var b := Basis(Vector3.UP, ry)
 	for sx in [-1.0, 1.0]:
@@ -157,6 +168,7 @@ func _stall(pos: Vector3, seed_f: float, wood_c: Color, wood_d: Color, cloth: Co
 
 
 func _bench(pos: Vector3, ry: float, wood_c: Color, wood_d: Color) -> void:
+	_blob(pos.x, pos.z, 1.8)
 	var b := Basis(Vector3.UP, ry)
 	_boxes.append({"pos": pos + b * Vector3(0.0, 0.48, 0.0), "size": Vector3(1.8, 0.14, 0.55), "color": wood_c, "ry": ry, "kind": "wood"})
 	for sx in [-0.72, 0.72]:
@@ -165,6 +177,7 @@ func _bench(pos: Vector3, ry: float, wood_c: Color, wood_d: Color) -> void:
 
 
 func _crates(pos: Vector3, ry: float, wood_c: Color, wood_d: Color) -> void:
+	_blob(pos.x, pos.z, 2.0)
 	var b := Basis(Vector3.UP, ry)
 	_boxes.append({"pos": pos + b * Vector3(0.0, 0.38, 0.0), "size": Vector3(0.75, 0.75, 0.75), "color": wood_c, "ry": ry, "kind": "wood"})
 	_boxes.append({"pos": pos + b * Vector3(0.9, 0.33, 0.25), "size": Vector3(0.65, 0.65, 0.65), "color": wood_d, "ry": ry + 0.4, "kind": "wood"})

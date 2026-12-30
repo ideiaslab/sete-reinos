@@ -25,7 +25,14 @@ func _ready() -> void:
 			continue
 		for ch in node.get_children():
 			if ch is Node3D:
-				targets.append((ch as Node3D).position)
+				var tp0: Vector3 = (ch as Node3D).position
+				targets.append(tp0)
+				# Marco do reino: tira as árvores e o mato em volta para não cobrir a obra.
+				if holder == "Landmarks" and scenery != null:
+					if scenery.has_method("clear_trees_near"):
+						scenery.call("clear_trees_near", tp0, 12.0)
+					if scenery.has_method("add_path_blob"):
+						scenery.call("add_path_blob", tp0.x, tp0.z, 5.5)
 	var dirt := Color(0.66, 0.56, 0.40)
 	var plaza_col := Color(0.70, 0.62, 0.46)
 	for region in terrain.REGIONS:
@@ -33,6 +40,13 @@ func _ready() -> void:
 		var center: Vector2 = terrain.CENTERS[name]
 		var cpos := Vector3(center.x, 0.0, center.y)
 		_plaza(cpos, 9.0, plaza_col)
+		# Praça limpa: sem árvores em cima do poço, das tendas, da placa e do marco,
+		# e sem mato nascendo na terra batida.
+		if scenery != null:
+			if scenery.has_method("add_path_blob"):
+				scenery.call("add_path_blob", center.x, center.y, 10.6)
+			if scenery.has_method("clear_trees_near"):
+				scenery.call("clear_trees_near", cpos, 19.0)
 		var linked := 0
 		for t in targets:
 			var tp: Vector3 = t

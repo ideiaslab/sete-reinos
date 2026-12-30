@@ -436,12 +436,10 @@ func _build_ground() -> void:
 				+ (_noise2(x * 0.09, z * 0.09) - 0.5) * 0.14
 			col = Color(col.r * shade, col.g * shade, col.b * shade)
 			col = Color(minf(1.0, col.r * 1.12 + 0.03), minf(1.0, col.g * 1.12 + 0.03), minf(1.0, col.b * 1.08 + 0.02))
-			# Neve nos picos: quanto mais alto, mais branco. Em Isaac a neve começa mais baixo.
-			if y > 30.0:
-				var reg := region_at(x, z)
-				var lo := 30.0 if reg == "Isaac" else 44.0
-				var hi := 54.0 if reg == "Isaac" else 68.0
-				var snow := _smoothstep(lo, hi, y)
+			# Neve só na montanha de gelo (Isaac). As vilas de Guilherme e Lincoln
+			# ficam no alto dos morros e o chão delas precisa continuar verde/terra.
+			if y > 28.0 and region_at(x, z) == "Isaac":
+				var snow := _smoothstep(28.0, 52.0, y)
 				if snow > 0.0:
 					col = col.lerp(Color(0.92, 0.95, 0.99), snow)
 			colors[k] = col
