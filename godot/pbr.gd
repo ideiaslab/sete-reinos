@@ -127,6 +127,32 @@ static func roof_material() -> StandardMaterial3D:
 	return mat
 
 
+# Telhado de palha: fios na vertical e pontas claras, cor tingida pela instância.
+static func thatch_material() -> StandardMaterial3D:
+	var size := 96
+	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
+	var heights := PackedFloat32Array()
+	heights.resize(size * size)
+	for y in range(size):
+		for x in range(size):
+			var row := int(floor(float(y) / 12.0))
+			var strand := _fbm(float(x + row * 7) * 0.55, float(y) * 0.07)
+			var tip := fmod(float(y), 12.0) / 12.0
+			var v := clampf(0.64 + strand * 0.42 - tip * 0.12, 0.42, 1.0)
+			img.set_pixel(x, y, Color(v, v * 0.96, v * 0.88))
+			heights[y * size + x] = strand * 0.8 + tip * 0.2
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.normal_enabled = true
+	mat.normal_texture = _normal_tex(size, heights, 3.4)
+	mat.roughness = 1.0
+	mat.uv1_scale = Vector3(2.5, 2.0, 1.0)
+	_apply_filter(mat)
+	return mat
+
+
 # Terra batida das estradas: cor de barro claro, textura fina.
 static func dirt_material() -> StandardMaterial3D:
 	var size := 96

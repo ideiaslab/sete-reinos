@@ -10,6 +10,7 @@ var _cylinders: Array = []
 var _crystals: Array = []
 var rng := RandomNumberGenerator.new()
 var _houses: Array = []
+var _lamps: Array = []
 
 const STALL_COLORS := [
 	Color(0.78, 0.22, 0.18), Color(0.20, 0.42, 0.72), Color(0.90, 0.70, 0.22),
@@ -28,6 +29,9 @@ func _ready() -> void:
 		var h = v.get("_houses")
 		if h != null:
 			_houses = h
+		var lp = v.get("_lamp_spots")
+		if lp != null:
+			_lamps = lp
 	var idx := 0
 	for region in terrain.REGIONS:
 		var name: String = region["name"]
@@ -67,6 +71,13 @@ func _spot(center: Vector2, ang: float, dist: float, gap: float = 6.5) -> Vector
 			if _y(x, z) < 1.6:
 				continue
 			if not _clear_of_houses(Vector2(x, z), gap):
+				continue
+			var near_lamp := false
+			for l in _lamps:
+				if Vector2(float(l["x"]) - x, float(l["z"]) - z).length() < 2.6:
+					near_lamp = true
+					break
+			if near_lamp:
 				continue
 			return Vector3(x, _y(x, z), z)
 	return Vector3.ZERO

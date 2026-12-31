@@ -46,7 +46,7 @@ func _ready() -> void:
 			if scenery.has_method("add_path_blob"):
 				scenery.call("add_path_blob", center.x, center.y, 10.6)
 			if scenery.has_method("clear_trees_near"):
-				scenery.call("clear_trees_near", cpos, 19.0)
+				scenery.call("clear_trees_near", cpos, 28.5)
 		var linked := 0
 		for t in targets:
 			var tp: Vector3 = t

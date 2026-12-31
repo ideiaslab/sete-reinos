@@ -38,7 +38,7 @@ func _build(realm: String, ang_offset: float, fn: Callable) -> void:
 	for i in range(24):
 		var a := float(i) * TAU / 24.0 + ang_offset
 		for j in range(10):
-			var r := lerpf(14.0, 24.0, float(j) / 9.0)
+			var r := lerpf(31.0, 44.0, float(j) / 9.0)
 			var x := center.x + cos(a) * r
 			var z := center.y + sin(a) * r
 			if not terrain.point_in_poly(x, z, poly):

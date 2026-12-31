@@ -1,35 +1,61 @@
 extends Node3D
 
-# Vilas: casas com telhado, parede e porta em cada reino, mais lampiões.
-# Cada reino tem a sua paleta, como no jogo Web. Os lampiões têm luz de verdade
-# (OmniLight3D), sem halo e sem disco fingindo luz.
+# Vilas como no Sete Reinos da Web e nas imagens de referência:
+# casas em anéis em volta da praça, com a fachada virada para o centro.
+# Enxaimel, telhados de duas águas (telha, ardósia ou palha), cumeeira,
+# empenas de reboco, janelas com caixilho e veneziana vermelha, alpendre
+# sobre a porta, chaminé, flores e lampiões com luz de verdade.
 
-const HOUSES_PER_REALM := 6
-const LAMPS_PER_REALM := 4
+const HOUSES_PER_REALM := 12
+const LAMPS_PER_REALM := 6
+const RING_INNER := 16.5
+const RING_OUTER := 25.0
 
+# Cores do jogo Web (mesma paleta dos telhados, paredes e madeira).
+const WALL := Color(0.886, 0.824, 0.706)
+const WALL_WARM := Color(0.824, 0.667, 0.498)
+const WALL_COOL := Color(0.718, 0.765, 0.812)
+const ROOF_RED := Color(0.616, 0.275, 0.212)
+const ROOF_SLATE := Color(0.275, 0.325, 0.420)
+const ROOF_THATCH := Color(0.663, 0.510, 0.298)
+const STONE := Color(0.467, 0.478, 0.522)
+const TIMBER := Color(0.357, 0.239, 0.145)
+const PILLAR := Color(0.84, 0.82, 0.76)
+const IRON := Color(0.32, 0.34, 0.38)
+const DOOR := Color(0.29, 0.184, 0.106)
+const SHUTTER := Color(0.65, 0.25, 0.227)
+const FLOWER_COLS := [
+	Color(0.92, 0.36, 0.30), Color(0.95, 0.78, 0.30),
+	Color(0.72, 0.42, 0.88), Color(0.95, 0.55, 0.68),
+]
+
+# Estilos de casa por reino, como no Web. O segundo valor do telhado é
+# 0 para telha/ardósia e 1 para palha.
 const STYLES := {
-	"Guilherme": {"wall": Color(0.88, 0.82, 0.68), "roof": Color(0.48, 0.20, 0.16), "door": Color(0.30, 0.20, 0.12)},
-	"Lincoln": {"wall": Color(0.92, 0.84, 0.66), "roof": Color(0.58, 0.24, 0.18), "door": Color(0.30, 0.20, 0.12)},
-	"Taracha": {"wall": Color(0.90, 0.80, 0.60), "roof": Color(0.66, 0.36, 0.20), "door": Color(0.28, 0.20, 0.10)},
-	"Tadeu": {"wall": Color(0.90, 0.85, 0.72), "roof": Color(0.44, 0.26, 0.18), "door": Color(0.30, 0.20, 0.12)},
-	"Matheus": {"wall": Color(0.84, 0.80, 0.90), "roof": Color(0.32, 0.22, 0.46), "door": Color(0.24, 0.18, 0.22)},
-	"Isaac": {"wall": Color(0.90, 0.88, 0.82), "roof": Color(0.20, 0.32, 0.52), "door": Color(0.28, 0.20, 0.14)},
-	"Silas": {"wall": Color(0.86, 0.86, 0.82), "roof": Color(0.18, 0.34, 0.42), "door": Color(0.22, 0.18, 0.16)},
+	"Guilherme": {"walls": [WALL_COOL, WALL], "roofs": [[ROOF_SLATE, 0], [ROOF_RED, 0]], "trim": STONE, "flowers": true},
+	"Lincoln": {"walls": [WALL_WARM, WALL], "roofs": [[ROOF_THATCH, 1], [ROOF_RED, 0]], "trim": TIMBER, "flowers": true},
+	"Taracha": {"walls": [WALL_WARM], "roofs": [[ROOF_THATCH, 1]], "trim": STONE, "flowers": true},
+	"Tadeu": {"walls": [WALL, WALL_WARM], "roofs": [[ROOF_THATCH, 1], [ROOF_SLATE, 0]], "trim": TIMBER, "flowers": false},
+	"Matheus": {"walls": [WALL_COOL, WALL], "roofs": [[ROOF_SLATE, 0]], "trim": STONE, "flowers": true},
+	"Isaac": {"walls": [WALL, WALL_WARM], "roofs": [[ROOF_RED, 0], [ROOF_SLATE, 0]], "trim": PILLAR, "flowers": true},
+	"Silas": {"walls": [WALL_COOL], "roofs": [[ROOF_SLATE, 0]], "trim": IRON, "flowers": false},
 }
 
 var terrain: Node3D
 var rng := RandomNumberGenerator.new()
-var _walls: MultiMesh
-var _roofs: MultiMesh
-var _doors: MultiMesh
-var _bases: MultiMesh
-var _beams: MultiMesh
-var _windows: MultiMesh
-var _chimneys: MultiMesh
-var _lamps: MultiMesh
-var _lamps_glow: MultiMesh
 var _houses: Array = []
 var _lamp_spots: Array = []
+
+var _wall_inst: Array = []
+var _gable_inst: Array = []
+var _roof_inst: Array = []
+var _thatch_inst: Array = []
+var _base_inst: Array = []
+var _beam_inst: Array = []
+var _door_inst: Array = []
+var _win_inst: Array = []
+var _chim_inst: Array = []
+var _flower_inst: Array = []
 
 
 func _ready() -> void:
@@ -67,192 +93,351 @@ func _slope_at(x: float, z: float, w: float, d: float) -> float:
 	return worst
 
 
-# Escolhe o ponto mais plano possível para cada casa e evita árvores.
+# Casas em dois anéis em volta da praça, com a frente para o centro.
 func _place_houses() -> void:
+	var realm_i := 0
 	for region in terrain.REGIONS:
 		var name: String = region["name"]
 		var center: Vector2 = terrain.CENTERS[name]
 		var style: Dictionary = STYLES.get(name, STYLES["Tadeu"])
-		var used: Array = []
+		var poly: PackedVector2Array = region["poly"]
+		var per_ring := HOUSES_PER_REALM / 2
+		var base_a := float(realm_i) * 0.41
 		for i in range(HOUSES_PER_REALM):
+			var ring := 0 if i < per_ring else 1
+			var slot := i if ring == 0 else i - per_ring
+			var angle := base_a + float(slot) * TAU / float(per_ring)
+			if ring == 1:
+				angle += PI / float(per_ring)
+			var r0 := RING_INNER if ring == 0 else RING_OUTER
+			var pick := rng.randf()
+			var kind := "small"
+			if ring == 0:
+				kind = "large" if pick < 0.22 else ("medium" if pick < 0.78 else "small")
+			else:
+				kind = "medium" if pick < 0.42 else "small"
+			var w := 0.0
+			var d := 0.0
+			if kind == "large":
+				w = rng.randf_range(8.2, 9.0)
+				d = rng.randf_range(5.8, 6.4)
+			elif kind == "medium":
+				w = rng.randf_range(6.4, 7.4)
+				d = rng.randf_range(4.8, 5.5)
+			else:
+				w = rng.randf_range(4.8, 5.6)
+				d = rng.randf_range(3.8, 4.4)
 			var best := {}
 			var best_slope := 9999.0
-			for attempt in range(36):
-				var a := (float(i) / float(HOUSES_PER_REALM)) * TAU + rng.randf_range(-0.32, 0.32)
-				var r := rng.randf_range(30.0, 64.0)
-				var x := center.x + cos(a) * r
-				var z := center.y + sin(a) * r
-				var y: float = terrain.terrain_height(x, z)
-				if y < 1.6:
+			for attempt in range(18):
+				var da := 0.0
+				var dr := 0.0
+				if attempt > 0:
+					da = float((attempt % 6) + 1) * 0.06 * (1.0 if (attempt / 6) % 2 == 0 else -1.0)
+					dr = float((attempt / 6)) * 1.3 * (1.0 if attempt % 2 == 0 else -1.0)
+				var a := angle + da + rng.randf_range(-0.02, 0.02)
+				var r := r0 + dr
+				if ring == 0 and r < 14.8:
 					continue
-				if not terrain.point_in_poly(x, z, region["poly"]):
+				if ring == 1 and r < 22.5:
+					continue
+				var hx := center.x + cos(a) * r
+				var hz := center.y + sin(a) * r
+				if not terrain.point_in_poly(hx, hz, poly):
+					continue
+				var hy: float = terrain.terrain_height(hx, hz)
+				if hy < 1.6:
 					continue
 				var clash := false
-				for p in used:
-					if Vector2(x - p.x, z - p.y).length() < 14.0:
+				for p in _houses:
+					if Vector2(hx - float(p["x"]), hz - float(p["z"])).length() < 8.0:
 						clash = true
 						break
 				if clash:
 					continue
-				if _tree_near(x, z, 5.5):
+				if _tree_near(hx, hz, 6.2):
 					continue
-				var w := rng.randf_range(6.0, 8.2)
-				var d := rng.randf_range(4.6, 6.0)
-				var h := rng.randf_range(3.2, 4.2)
-				var slope := _slope_at(x, z, w + 0.7, d + 0.7)
+				var slope := _slope_at(hx, hz, w + 0.6, d + 1.8)
 				if slope < best_slope:
 					best_slope = slope
+					var face := atan2(center.x - hx, center.y - hz)
+					var floors := 1
+					if kind == "large":
+						floors = 2
+					elif kind == "medium" and rng.randf() < 0.4:
+						floors = 2
+					var walls: Array = style["walls"]
+					var roofs: Array = style["roofs"]
+					var roof: Array = roofs[rng.randi_range(0, roofs.size() - 1)]
 					best = {
-						"x": x, "y": y, "z": z, "w": w, "d": d, "h": h,
-						"ry": rng.randf_range(0.0, TAU),
-						"wall": style["wall"], "roof": style["roof"], "door": style["door"],
+						"x": hx, "y": hy, "z": hz, "w": w, "d": d,
+						"floors": floors, "h": (2.3 + rng.randf_range(0.0, 0.4)) * 1.5 * float(floors),
+						"ridge": (1.15 + rng.randf_range(0.0, 0.4)) * 1.5,
+						"ry": face,
+						"wall": walls[rng.randi_range(0, walls.size() - 1)],
+						"roof": roof[0], "thatch": int(roof[1]) == 1,
+						"trim": style["trim"], "flowers": bool(style["flowers"]),
+						"kind": kind,
 					}
-				if slope < 0.9:
+				if slope < 0.8:
 					break
-			if best.is_empty():
+			if best.is_empty() or best_slope > 3.2:
 				continue
-			used.append(Vector2(float(best["x"]), float(best["z"])))
 			_houses.append(best)
+			var sc := get_parent().get_node_or_null("Scenery")
+			if sc != null and sc.has_method("add_path_blob"):
+				sc.call("add_path_blob", float(best["x"]), float(best["z"]), maxf(float(best["w"]), float(best["d"])) * 0.62)
+		realm_i += 1
 
 
+# Lampiões na borda da praça, espaçados e longe das casas.
 func _place_lamps() -> void:
+	var realm_i := 0
 	for region in terrain.REGIONS:
 		var name: String = region["name"]
 		var center: Vector2 = terrain.CENTERS[name]
-		var placed: Array = []
+		var poly: PackedVector2Array = region["poly"]
+		var base_a := float(realm_i) * 0.37 + 0.25
 		for i in range(LAMPS_PER_REALM):
-			for attempt in range(20):
-				var a := (float(i) / float(LAMPS_PER_REALM)) * TAU + rng.randf_range(-0.4, 0.4)
-				var r := rng.randf_range(16.0, 38.0)
+			for attempt in range(10):
+				var a := base_a + float(i) * TAU / float(LAMPS_PER_REALM) + float(attempt) * 0.11
+				var r := 11.4 + float(attempt) * 0.55
 				var x := center.x + cos(a) * r
 				var z := center.y + sin(a) * r
-				if not terrain.point_in_poly(x, z, region["poly"]):
+				if not terrain.point_in_poly(x, z, poly):
 					continue
 				var y: float = terrain.terrain_height(x, z)
 				if y < 1.6:
 					continue
 				var clash := false
-				for p in placed:
-					if Vector2(x - p.x, z - p.y).length() < 12.0:
+				for h in _houses:
+					if Vector2(x - float(h["x"]), z - float(h["z"])).length() < 6.5:
 						clash = true
 						break
-				for h in _houses:
-					if Vector2(x - h["x"], z - h["z"]).length() < 6.5:
+				for p in _lamp_spots:
+					if Vector2(x - float(p["x"]), z - float(p["z"])).length() < 7.5:
 						clash = true
 						break
 				if clash:
 					continue
-				placed.append(Vector2(x, z))
-				_lamp_spots.append({"x": x, "y": y, "z": z, "ry": rng.randf_range(0.0, TAU)})
+				_lamp_spots.append({"x": x, "y": y, "z": z})
 				break
+		realm_i += 1
+
+
+func _add(arr: Array, t: Transform3D, c: Color) -> void:
+	arr.append({"t": t, "c": c})
+
+
+func _put(arr: Array, rot: Basis, base: Vector3, local: Vector3, size: Vector3, color: Color, tilt_z: float = 0.0, tilt_x: float = 0.0) -> void:
+	var b := rot * Basis(Vector3.BACK, tilt_z) * Basis(Vector3.RIGHT, tilt_x)
+	_add(arr, Transform3D(b.scaled(size), base + rot * local), color)
 
 
 func _build_meshes() -> void:
 	var pbr = load("res://pbr.gd")
-	var count := _houses.size()
-	var box := BoxMesh.new()
-	box.size = Vector3(1.0, 1.0, 1.0)
-	box.material = pbr.plaster_material()
-	var roof_mesh := PrismMesh.new()
-	roof_mesh.size = Vector3(1.0, 1.0, 1.0)
+	for i in range(_houses.size()):
+		var h: Dictionary = _houses[i]
+		var rot := Basis(Vector3.UP, float(h["ry"]))
+		var pos := Vector3(float(h["x"]), float(h["y"]), float(h["z"]))
+		var w: float = h["w"]
+		var d: float = h["d"]
+		var hh: float = h["h"]
+		var ridge: float = h["ridge"]
+		var floors: int = h["floors"]
+		var wall_col: Color = h["wall"]
+		var roof_col: Color = h["roof"]
+		var trim_col: Color = h["trim"]
+		var timber := TIMBER
+		var roof_arr: Array = _thatch_inst if bool(h["thatch"]) else _roof_inst
+
+		# Parede e fundação de pedra (cobre a encosta).
+		_put(_wall_inst, rot, pos, Vector3(0.0, hh * 0.5, 0.0), Vector3(w, hh, d), wall_col)
+		_put(_base_inst, rot, pos, Vector3(0.0, -1.42, 0.0), Vector3(w + 0.6, 3.0, d + 0.6), Color(0.60, 0.56, 0.50))
+
+		# Duas águas: inclinação como no Web (cumeeira no meio, beiral largo).
+		var half := w * 0.5 + 0.8
+		var pitch := atan2(ridge, half)
+		var slope_len := sqrt(half * half + ridge * ridge) + 0.15
+		for sign in [-1.0, 1.0]:
+			_put(roof_arr, rot, pos, Vector3(sign * half * 0.5, hh + ridge * 0.5, 0.0), Vector3(slope_len, 0.22, d + 1.7), roof_col, -sign * pitch)
+		# Cumeeira.
+		_put(_beam_inst, rot, pos, Vector3(0.0, hh + ridge + 0.05, 0.0), Vector3(0.24, 0.2, d + 1.75), timber)
+
+		# Empenas triangulares de reboco (frente e fundos).
+		var gable := PrismMesh.new()
+		gable.size = Vector3.ONE
+		var gm := Transform3D(rot.scaled(Vector3(w * 0.98, ridge * 0.96, 0.14)), pos + rot * Vector3(0.0, hh + ridge * 0.48, d * 0.5 - 0.05))
+		_gable_inst.append({"t": gm, "c": wall_col})
+		var gm2 := Transform3D(rot.scaled(Vector3(w * 0.98, ridge * 0.96, 0.14)), pos + rot * Vector3(0.0, hh + ridge * 0.48, -d * 0.5 + 0.05))
+		_gable_inst.append({"t": gm2, "c": wall_col})
+		# Viga vertical da empena da frente.
+		_put(_beam_inst, rot, pos, Vector3(0.0, hh + ridge * 0.42, d * 0.5 + 0.04), Vector3(0.2, ridge * 0.8, 0.12), timber)
+
+		# Enxaimel: cantos, faixas, travessas e escoras.
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_put(_beam_inst, rot, pos, Vector3(sx * w * 0.5, hh * 0.5, sz * d * 0.5), Vector3(0.20, hh, 0.20), timber)
+		for sy in [hh - 0.10, hh * 0.42]:
+			for sz in [-1.0, 1.0]:
+				_put(_beam_inst, rot, pos, Vector3(0.0, sy, sz * (d * 0.5 + 0.02)), Vector3(w + 0.14, 0.17, 0.11), timber)
+		for f in range(1, floors):
+			var fy := hh * float(f) / float(floors)
+			for sz in [-1.0, 1.0]:
+				_put(_beam_inst, rot, pos, Vector3(0.0, fy, sz * (d * 0.5 + 0.03)), Vector3(w + 0.16, 0.20, 0.12), trim_col)
+			for sx in [-1.0, 1.0]:
+				_put(_beam_inst, rot, pos, Vector3(sx * (w * 0.5 + 0.03), fy, 0.0), Vector3(0.12, 0.20, d + 0.16), trim_col)
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				_put(_beam_inst, rot, pos, Vector3(sx * w * 0.27, hh * 0.68, sz * (d * 0.5 + 0.035)), Vector3(0.14, hh * 0.48, 0.10), timber, sx * 0.52)
+		# Topo das paredes com a cor do acabamento do reino.
+		for sz in [-1.0, 1.0]:
+			_put(_beam_inst, rot, pos, Vector3(0.0, hh - 0.08, sz * (d * 0.5 + 0.03)), Vector3(w + 0.16, 0.18, 0.12), trim_col)
+
+		# Porta na frente, com moldura, batente e degrau de pedra.
+		var door_h := minf(hh * 0.5, 2.7)
+		var door_z := d * 0.5 + 0.07
+		_put(_door_inst, rot, pos, Vector3(0.0, door_h * 0.5 + 0.12, door_z), Vector3(1.45, door_h, 0.16), DOOR)
+		for sx in [-1.0, 1.0]:
+			_put(_beam_inst, rot, pos, Vector3(sx * 0.86, door_h * 0.5 + 0.12, d * 0.5 + 0.04), Vector3(0.18, door_h + 0.1, 0.14), timber)
+		_put(_beam_inst, rot, pos, Vector3(0.0, door_h + 0.22, d * 0.5 + 0.05), Vector3(1.95, 0.2, 0.16), timber)
+		_put(_base_inst, rot, pos, Vector3(0.0, 0.11, d * 0.5 + 0.62), Vector3(1.95, 0.22, 0.95), Color(0.62, 0.60, 0.56))
+
+		# Alpendre sobre a porta: dois postes e um telhadinho.
+		for sx in [-1.0, 1.0]:
+			_put(_beam_inst, rot, pos, Vector3(sx * 1.12, 1.22, d * 0.5 + 1.0), Vector3(0.17, 2.44, 0.17), timber)
+		_put(roof_arr, rot, pos, Vector3(0.0, 2.64, d * 0.5 + 0.62), Vector3(3.0, 0.14, 1.9), roof_col, 0.0, 0.2)
+
+		# Janelas: frente (uma de cada lado da porta) e lateral, por andar.
+		for f in range(floors):
+			var wy := 0.55 + (hh / float(floors)) * (float(f) + 0.52)
+			for sx in [-1.0, 1.0]:
+				var wx: float = sx * w * 0.29
+				_put(_beam_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.02), Vector3(1.06, 1.22, 0.10), timber)
+				_put(_win_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.06), Vector3(0.78, 0.92, 0.08), Color(1.0, 0.86, 0.58))
+				_put(_beam_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.11), Vector3(0.055, 0.92, 0.05), timber)
+				_put(_beam_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.11), Vector3(0.78, 0.055, 0.05), timber)
+				if f == 0:
+					for sh in [-1.0, 1.0]:
+						_put(_beam_inst, rot, pos, Vector3(wx + sh * 0.70, wy, d * 0.5 + 0.075), Vector3(0.34, 1.16, 0.07), SHUTTER)
+			# Janela da lateral (+X), como no Web.
+			_put(_beam_inst, rot, pos, Vector3(w * 0.5 + 0.02, wy, 0.0), Vector3(0.10, 1.22, 1.06), timber)
+			_put(_win_inst, rot, pos, Vector3(w * 0.5 + 0.06, wy, 0.0), Vector3(0.08, 0.92, 0.78), Color(1.0, 0.86, 0.58))
+
+		# Chaminé.
+		_put(_chim_inst, rot, pos, Vector3(w * 0.30, hh + ridge * 0.55, -d * 0.18), Vector3(0.66, 1.85, 0.66), Color(0.55, 0.53, 0.50))
+		_put(_base_inst, rot, pos, Vector3(w * 0.30, hh + ridge * 0.55 + 0.99, -d * 0.18), Vector3(0.84, 0.18, 0.84), Color(0.66, 0.64, 0.60))
+
+		# Flores na janela da frente (quando o reino tem flores).
+		if bool(h["flowers"]) and rng.randf() < 0.7:
+			var fy0 := 0.55 + (hh / float(floors)) * 0.52
+			var fx := -w * 0.29
+			_put(_beam_inst, rot, pos, Vector3(fx, fy0 - 0.60, d * 0.5 + 0.24), Vector3(1.0, 0.22, 0.30), timber)
+			for k in range(4):
+				var ox := fx - 0.36 + float(k) * 0.24
+				var col: Color = FLOWER_COLS[rng.randi_range(0, FLOWER_COLS.size() - 1)]
+				_put(_flower_inst, rot, pos, Vector3(ox, fy0 - 0.44, d * 0.5 + 0.24), Vector3(0.20, 0.20, 0.20), col)
+				_put(_flower_inst, rot, pos, Vector3(ox + 0.05, fy0 - 0.54, d * 0.5 + 0.22), Vector3(0.18, 0.15, 0.18), Color(0.28, 0.55, 0.26))
+
+		# Colisão da casa inteira (parede + telhado).
+		var body := StaticBody3D.new()
+		var shape_node := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3(w, hh + ridge * 0.6, d + 0.6)
+		shape_node.shape = box_shape
+		shape_node.position = pos + Vector3(0.0, (hh + ridge * 0.6) * 0.5, 0.0)
+		shape_node.rotation = Vector3(0.0, float(h["ry"]), 0.0)
+		body.add_child(shape_node)
+		add_child(body)
+
+	_build_multis(pbr)
+	_build_lamps()
+
+
+func _build_multis(pbr) -> void:
+	var unit := BoxMesh.new()
+	unit.size = Vector3.ONE
+	# Paredes e empenas de reboco.
+	var wall_mesh := unit.duplicate() as BoxMesh
+	wall_mesh.material = pbr.plaster_material()
+	_multi(wall_mesh, _wall_inst, true, "Walls")
+	var gable := PrismMesh.new()
+	gable.size = Vector3.ONE
+	gable.material = pbr.plaster_material()
+	_multi(gable, _gable_inst, true, "Gables")
+	# Telhado de telha/ardósia e telhado de palha.
+	var roof_mesh := unit.duplicate() as BoxMesh
 	roof_mesh.material = pbr.roof_material()
+	_multi(roof_mesh, _roof_inst, true, "Roofs")
+	var thatch_mesh := unit.duplicate() as BoxMesh
+	thatch_mesh.material = pbr.thatch_material()
+	_multi(thatch_mesh, _thatch_inst, true, "Thatch")
+	# Fundação, degrau, chaminé e tampa: pedra.
+	var base_mesh := unit.duplicate() as BoxMesh
+	base_mesh.material = pbr.stone_material()
+	_multi(base_mesh, _base_inst, true, "Bases")
+	var chim_mesh := unit.duplicate() as BoxMesh
+	chim_mesh.material = pbr.stone_material()
+	_multi(chim_mesh, _chim_inst, true, "Chimneys")
+	# Vigas, caixilhos, venezianas, cumeeira e floreira: madeira tingida.
+	var beam_mesh := unit.duplicate() as BoxMesh
+	beam_mesh.material = pbr.planks_material()
+	_multi(beam_mesh, _beam_inst, true, "Beams")
+	# Portas.
 	var door_mat := StandardMaterial3D.new()
 	door_mat.vertex_color_use_as_albedo = true
 	door_mat.vertex_color_is_srgb = true
 	door_mat.roughness = 0.8
-	var door_mesh := BoxMesh.new()
-	door_mesh.size = Vector3(1.0, 1.0, 1.0)
+	var door_mesh := unit.duplicate() as BoxMesh
 	door_mesh.material = door_mat
-	# Madeira das vigas (enxaimel), pedra da chaminé e janela que brilha à noite.
-	var wood_mesh := BoxMesh.new()
-	wood_mesh.size = Vector3(1.0, 1.0, 1.0)
-	wood_mesh.material = pbr.planks_material()
-	var stone_mesh := BoxMesh.new()
-	stone_mesh.size = Vector3(1.0, 1.0, 1.0)
-	stone_mesh.material = pbr.stone_material()
+	_multi(door_mesh, _door_inst, true, "Doors")
+	# Janelas que brilham à noite (luz baixa: o brilho da tela é mínimo).
 	var win_mat := StandardMaterial3D.new()
 	win_mat.vertex_color_use_as_albedo = true
 	win_mat.vertex_color_is_srgb = true
 	win_mat.roughness = 0.35
 	win_mat.emission_enabled = true
 	win_mat.emission = Color(1.0, 0.78, 0.42)
-	win_mat.emission_energy_multiplier = 0.9
-	var win_mesh := BoxMesh.new()
-	win_mesh.size = Vector3(1.0, 1.0, 1.0)
+	win_mat.emission_energy_multiplier = 0.75
+	var win_mesh := unit.duplicate() as BoxMesh
 	win_mesh.material = win_mat
+	_multi(win_mesh, _win_inst, true, "Windows")
+	# Flores (esferas pequenas).
+	if _flower_inst.size() > 0:
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.5
+		sphere.height = 1.0
+		sphere.radial_segments = 6
+		sphere.rings = 3
+		var fmat := StandardMaterial3D.new()
+		fmat.vertex_color_use_as_albedo = true
+		fmat.vertex_color_is_srgb = true
+		fmat.roughness = 0.85
+		sphere.material = fmat
+		_multi(sphere, _flower_inst, true, "Flowers")
 
-	if count > 0:
-		_walls = _new_multi(box, count, true)
-		_roofs = _new_multi(roof_mesh, count, true)
-		_doors = _new_multi(door_mesh, count * 2, true)
-		_bases = _new_multi(stone_mesh, count, true)
-		_beams = _new_multi(wood_mesh, count * 16, true)
-		_windows = _new_multi(win_mesh, count * 4, true)
-		_chimneys = _new_multi(stone_mesh, count, true)
 
-	var beam_col := Color(0.27, 0.17, 0.11)
-	for i in range(count):
-		var h: Dictionary = _houses[i]
-		var rot := Basis(Vector3.UP, h["ry"])
-		var pos := Vector3(h["x"], h["y"], h["z"])
-		var w: float = h["w"]
-		var d: float = h["d"]
-		var hh: float = h["h"]
+func _multi(mesh: Mesh, arr: Array, colors: bool, node_name: String) -> void:
+	if arr.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colors
+	mm.mesh = mesh
+	mm.instance_count = arr.size()
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	add_child(mmi)
+	for i in range(arr.size()):
+		var e: Dictionary = arr[i]
+		mm.set_instance_transform(i, e["t"])
+		if colors:
+			mm.set_instance_color(i, e["c"])
 
-		_walls.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w, hh, d)), pos + Vector3(0.0, hh * 0.5, 0.0)))
-		_walls.set_instance_color(i, h["wall"])
-		_roofs.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w * 1.16, hh * 0.55, d * 1.18)), pos + Vector3(0.0, hh + hh * 0.27, 0.0)))
-		_roofs.set_instance_color(i, h["roof"])
-		# Fundação de pedra: cobre a encosta e a casa não afunda nem flutua.
-		_bases.set_instance_transform(i, Transform3D(rot.scaled(Vector3(w + 0.7, 3.0, d + 0.7)), pos + Vector3(0.0, -1.42, 0.0)))
-		_bases.set_instance_color(i, Color(0.60, 0.56, 0.50))
-		# Vigas de madeira: cantos, faixas e escoras diagonais (enxaimel).
-		var bi := i * 16
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				_put(_beams, bi, rot, pos, Vector3(sx * w * 0.5, hh * 0.5, sz * d * 0.5), Vector3(0.18, hh, 0.18), beam_col)
-				bi += 1
-		for sy in [hh - 0.09, hh * 0.40]:
-			for sz in [-1.0, 1.0]:
-				_put(_beams, bi, rot, pos, Vector3(0.0, sy, sz * (d * 0.5 + 0.02)), Vector3(w + 0.12, 0.15, 0.10), beam_col)
-				bi += 1
-			for sx in [-1.0, 1.0]:
-				_put(_beams, bi, rot, pos, Vector3(sx * (w * 0.5 + 0.02), sy, 0.0), Vector3(0.10, 0.15, d + 0.12), beam_col)
-				bi += 1
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				_put(_beams, bi, rot, pos, Vector3(sx * w * 0.27, hh * 0.68, sz * (d * 0.5 + 0.035)), Vector3(0.12, hh * 0.50, 0.09), beam_col, sx * 0.52)
-				bi += 1
-		# Janelas nas quatro faces.
-		var wi := i * 4
-		for sz in [-1.0, 1.0]:
-			_put(_windows, wi, rot, pos, Vector3(0.0, hh * 0.68, sz * (d * 0.5 + 0.07)), Vector3(0.62, 0.76, 0.08), Color(1.0, 0.86, 0.55))
-			wi += 1
-		for sx in [-1.0, 1.0]:
-			_put(_windows, wi, rot, pos, Vector3(sx * (w * 0.5 + 0.07), hh * 0.60, 0.0), Vector3(0.08, 0.76, 0.62), Color(1.0, 0.86, 0.55))
-			wi += 1
-		# Chaminé.
-		_put(_chimneys, i, rot, pos, Vector3(w * 0.27, hh + hh * 0.40, -d * 0.17), Vector3(0.50, 1.35, 0.50), Color(0.56, 0.52, 0.48))
-		# Porta nas duas faces maiores (frente e fundos).
-		var door_size := Vector3(1.25, hh * 0.48, 0.16)
-		for side in [1.0, -1.0]:
-			var door_local := Vector3(0.0, hh * 0.24, (d * 0.5 + 0.06) * side)
-			var di := i * 2 + (0 if side > 0.0 else 1)
-			_doors.set_instance_transform(di, Transform3D(rot.scaled(door_size), pos + rot * door_local))
-			_doors.set_instance_color(di, h["door"])
 
-		# Colisão da casa inteira (parede + telhado): não dá para atravessar.
-		var body := StaticBody3D.new()
-		var shape := CollisionShape3D.new()
-		var box_shape := BoxShape3D.new()
-		box_shape.size = Vector3(w, hh + hh * 0.5, d)
-		shape.shape = box_shape
-		shape.position = pos + Vector3(0.0, (hh + hh * 0.5) * 0.5, 0.0)
-		shape.rotation = Vector3(0.0, h["ry"], 0.0)
-		body.add_child(shape)
-		add_child(body)
-
-	# Lampiões: poste, lanterna e luz real.
+# Lampiões: poste, lanterna e luz real.
+func _build_lamps() -> void:
 	var post := CylinderMesh.new()
 	post.top_radius = 0.08
 	post.bottom_radius = 0.14
@@ -274,31 +459,33 @@ func _build_meshes() -> void:
 	glow_mat.albedo_color = Color(1.0, 0.84, 0.56)
 	glow_mat.emission_enabled = true
 	glow_mat.emission = Color(1.0, 0.70, 0.36)
-	glow_mat.emission_energy_multiplier = 2.1
+	glow_mat.emission_energy_multiplier = 1.6
 	glow_mat.roughness = 0.35
 	lantern.material = glow_mat
 
 	var lc := _lamp_spots.size()
 	var day = get_parent().get_node_or_null("DayCycle")
+	var lamps_mm: MultiMesh = null
+	var glow_mm: MultiMesh = null
 	if lc > 0:
-		_lamps = _new_multi(post, lc, false)
-		_lamps_glow = _new_multi(lantern, lc, false)
+		lamps_mm = _new_multi(post, lc, false)
+		glow_mm = _new_multi(lantern, lc, false)
 	for i in range(lc):
 		var l: Dictionary = _lamp_spots[i]
-		var lp := Vector3(l["x"], l["y"], l["z"])
-		_lamps.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 1.7, 0.0)))
-		_lamps_glow.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 3.62, 0.0)))
+		var lp := Vector3(float(l["x"]), float(l["y"]), float(l["z"]))
+		lamps_mm.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 1.7, 0.0)))
+		glow_mm.set_instance_transform(i, Transform3D(Basis(), lp + Vector3(0.0, 3.62, 0.0)))
 
 		var light := OmniLight3D.new()
 		light.position = lp + Vector3(0.0, 3.5, 0.0)
 		light.light_color = Color(1.0, 0.74, 0.44)
-		light.omni_range = 20.0
-		light.omni_attenuation = 1.2
+		light.omni_range = 18.0
+		light.omni_attenuation = 1.3
 		light.shadow_enabled = false
-		light.light_specular = 0.4
+		light.light_specular = 0.35
 		add_child(light)
 		if day != null and day.has_method("register_lamp"):
-			day.register_lamp(light, 3.6)
+			day.register_lamp(light, 3.0)
 
 		var post_body := StaticBody3D.new()
 		var post_shape := CollisionShape3D.new()
@@ -309,13 +496,6 @@ func _build_meshes() -> void:
 		post_body.position = lp + Vector3(0.0, 1.7, 0.0)
 		post_body.add_child(post_shape)
 		add_child(post_body)
-
-
-# Põe uma caixa no MultiMesh com posição local, tamanho e inclinação em Z.
-func _put(mm: MultiMesh, idx: int, rot: Basis, base: Vector3, local: Vector3, size: Vector3, color: Color, tilt_z: float = 0.0) -> void:
-	var b := rot * Basis(Vector3.BACK, tilt_z)
-	mm.set_instance_transform(idx, Transform3D(b.scaled(size), base + rot * local))
-	mm.set_instance_color(idx, color)
 
 
 func _new_multi(mesh: Mesh, count: int, colors: bool) -> MultiMesh:

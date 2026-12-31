@@ -497,10 +497,17 @@ func _apply_quality() -> void:
 		sun.shadow_enabled = quality > 0
 		sun.directional_shadow_max_distance = 140.0 if quality == 1 else 230.0
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	# Brilho (bloom) do sol/lua só nas qualidades MÉDIO e ALTO.
+	# Brilho (bloom) mínimo e fixo em MÉDIO e ALTO, igual de manhã e de noite.
+	# Antes o brilho crescia à noite e embaçava lampiões, janelas e a lua.
 	var world_env := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
-		world_env.environment.glow_enabled = quality >= 1
+		var e := world_env.environment
+		e.glow_enabled = quality >= 1
+		e.glow_intensity = 0.12
+		e.glow_strength = 0.18
+		e.glow_bloom = 0.0
+		e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+		e.glow_hdr_threshold = 1.35
 	# O desfoque de tela cheia (low vision) deixava o jogo borrado nas qualidades
 	# MÉDIO e ALTO. Fica sempre desligado: a qualidade só muda sombra, brilho e mato.
 	if low_vision != null and low_vision.has_method("set_enabled"):
