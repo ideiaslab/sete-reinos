@@ -21,6 +21,8 @@ var _bag: PanelContainer
 var _bag_content: VBoxContainer
 var _bag_open := false
 var _btn_quality: Button
+var _btn_diag: Button
+var _diag: Control
 var _btn_torch: Button
 var _btn_music: Button
 var _btn_menu: Button
@@ -46,6 +48,11 @@ func _ready() -> void:
 	_build_panel()
 	_build_buttons()
 	_build_bag()
+	_diag = load("res://diag.gd").new()
+	_diag.name = "Diag"
+	add_child(_diag)
+	_diag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_diag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 	if terrain != null:
 		_compute_map_rect()
@@ -214,6 +221,7 @@ func _build_buttons() -> void:
 	_btn_fire = _add_button(_actions_box, "FOGUEIRA", "build")
 	_btn_torch = _add_button(_actions_box, "TOCHA", "torch")
 	_btn_quality = _add_button(_actions_box, "QUALIDADE", "quality")
+	_btn_diag = _add_button(_actions_box, "DIAGNÓSTICO", "diag")
 	_btn_music = _add_button(_actions_box, "SOM", "music")
 	_actions_box.hide()
 	refresh_buttons()
@@ -241,6 +249,13 @@ func _on_hud_button(action: String) -> void:
 		_actions_box.visible = not _actions_box.visible
 		if _btn_menu != null:
 			_btn_menu.text = "FECHAR MENU" if _actions_box.visible else "MENU"
+		return
+	if action == "diag":
+		if _diag != null:
+			var on := not bool(_diag.call("is_active"))
+			_diag.call("set_active", on)
+			if _btn_diag != null:
+				_btn_diag.text = "DIAGNÓSTICO: LIGADO" if on else "DIAGNÓSTICO"
 		return
 	if game != null and game.has_method("on_button"):
 		game.call("on_button", action)
