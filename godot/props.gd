@@ -265,7 +265,7 @@ func _finish() -> void:
 			var basis := Basis(Vector3.UP, float(b["ry"]))
 			if b.has("basis"):
 				basis = b["basis"]
-			mm.set_instance_transform(i, Transform3D(basis.scaled(b["size"]), b["pos"]))
+			mm.set_instance_transform(i, Transform3D(basis * Basis.from_scale(b["size"]), b["pos"]))
 			mm.set_instance_color(i, b["color"])
 	# Cilindros: poço e barris.
 	if _cylinders.size() > 0:

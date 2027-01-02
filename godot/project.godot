@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Sete Reinos (Godot)"
-config/version="8.6.0"
+config/version="8.6.1"
 run/main_scene="res://main.tscn"
 
 [display]

@@ -82,15 +82,31 @@ func _tree_near(x: float, z: float, gap: float) -> bool:
 	return false
 
 
-# Quanto o terreno varia nos cantos da casa: quanto menor, mais plana é a obra.
-func _slope_at(x: float, z: float, w: float, d: float) -> float:
+# Altura do terreno nos cantos e na frente da casa, em relação ao centro.
+# Devolve (acima, abaixo): quanto o terreno sobe e quanto desce em volta da obra.
+# Devolve (acima, abaixo, frente): o terreno em volta sobe até "acima",
+# desce até "abaixo" e na frente da porta varia até "frente".
+func _slope_info(x: float, z: float, face: float, w: float, d: float) -> Vector3:
 	var h0: float = terrain.terrain_height(x, z)
-	var worst := 0.0
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var hh: float = terrain.terrain_height(x + sx * w * 0.5, z + sz * d * 0.5)
-			worst = maxf(worst, absf(hh - h0))
-	return worst
+	var rot := Basis(Vector3.UP, face)
+	var pts := [
+		Vector3(-w * 0.5 - 0.3, 0.0, -d * 0.5 - 0.6),
+		Vector3(w * 0.5 + 0.3, 0.0, -d * 0.5 - 0.6),
+		Vector3(-w * 0.5 - 0.3, 0.0, d * 0.5 + 1.65),
+		Vector3(w * 0.5 + 0.3, 0.0, d * 0.5 + 1.65),
+	]
+	var above := 0.0
+	var below := 0.0
+	for p in pts:
+		var wp: Vector3 = rot * p
+		var hh: float = terrain.terrain_height(x + wp.x, z + wp.z)
+		above = maxf(above, hh - h0)
+		below = maxf(below, h0 - hh)
+	var front := -99.0
+	for p in [Vector3(-w * 0.3, 0.0, d * 0.5 + 0.4), Vector3(w * 0.3, 0.0, d * 0.5 + 0.4), Vector3(0.0, 0.0, d * 0.5 + 1.65)]:
+		var wp: Vector3 = rot * p
+		front = maxf(front, terrain.terrain_height(x + wp.x, z + wp.z) - h0)
+	return Vector3(above, below, front)
 
 
 # Casas em dois anéis em volta da praça, com a frente para o centro.
@@ -129,12 +145,12 @@ func _place_houses() -> void:
 				d = rng.randf_range(3.8, 4.4)
 			var best := {}
 			var best_slope := 9999.0
-			for attempt in range(18):
+			for attempt in range(36):
 				var da := 0.0
 				var dr := 0.0
 				if attempt > 0:
-					da = float((attempt % 6) + 1) * 0.06 * (1.0 if (attempt / 6) % 2 == 0 else -1.0)
-					dr = float((attempt / 6)) * 1.3 * (1.0 if attempt % 2 == 0 else -1.0)
+					da = float((attempt % 9) + 1) * 0.05 * (1.0 if (attempt / 9) % 2 == 0 else -1.0)
+					dr = float(attempt / 9) * 1.4 * (1.0 if attempt % 2 == 0 else -1.0)
 				var a := angle + da + rng.randf_range(-0.02, 0.02)
 				var r := r0 + dr
 				if ring == 0 and r < 14.8:
@@ -157,10 +173,13 @@ func _place_houses() -> void:
 					continue
 				if _tree_near(hx, hz, 6.2):
 					continue
-				var slope := _slope_at(hx, hz, w + 0.6, d + 1.8)
+				var face := atan2(center.x - hx, center.y - hz)
+				var info := _slope_info(hx, hz, face, w, d)
+				# A base fica na altura do chão da porta: a porta nunca enterra.
+				var raise_y := maxf(0.0, minf(info.z, 3.0) - 0.10)
+				var slope := maxf(info.y + raise_y, info.x - raise_y)
 				if slope < best_slope:
 					best_slope = slope
-					var face := atan2(center.x - hx, center.y - hz)
 					var floors := 1
 					if kind == "large":
 						floors = 2
@@ -170,7 +189,8 @@ func _place_houses() -> void:
 					var roofs: Array = style["roofs"]
 					var roof: Array = roofs[rng.randi_range(0, roofs.size() - 1)]
 					best = {
-						"x": hx, "y": hy, "z": hz, "w": w, "d": d,
+						"x": hx, "y": hy + raise_y, "z": hz, "w": w, "d": d,
+						"foot": maxf(0.7, info.y + raise_y + 0.6),
 						"floors": floors, "h": (2.3 + rng.randf_range(0.0, 0.4)) * 1.5 * float(floors),
 						"ridge": (1.15 + rng.randf_range(0.0, 0.4)) * 1.5,
 						"ry": face,
@@ -181,7 +201,7 @@ func _place_houses() -> void:
 					}
 				if slope < 0.8:
 					break
-			if best.is_empty() or best_slope > 3.2:
+			if best.is_empty() or best_slope > 2.5:
 				continue
 			_houses.append(best)
 			var sc := get_parent().get_node_or_null("Scenery")
@@ -230,8 +250,9 @@ func _add(arr: Array, t: Transform3D, c: Color) -> void:
 
 
 func _put(arr: Array, rot: Basis, base: Vector3, local: Vector3, size: Vector3, color: Color, tilt_z: float = 0.0, tilt_x: float = 0.0) -> void:
-	var b := rot * Basis(Vector3.BACK, tilt_z) * Basis(Vector3.RIGHT, tilt_x)
-	_add(arr, Transform3D(b.scaled(size), base + rot * local), color)
+	# A escala vem DEPOIS da rotação: Basis.scaled() escala antes e torce a peça.
+	var b := rot * Basis(Vector3.BACK, tilt_z) * Basis(Vector3.RIGHT, tilt_x) * Basis.from_scale(size)
+	_add(arr, Transform3D(b, base + rot * local), color)
 
 
 func _build_meshes() -> void:
@@ -251,70 +272,83 @@ func _build_meshes() -> void:
 		var timber := TIMBER
 		var roof_arr: Array = _thatch_inst if bool(h["thatch"]) else _roof_inst
 
-		# Parede e fundação de pedra (cobre a encosta).
-		_put(_wall_inst, rot, pos, Vector3(0.0, hh * 0.5, 0.0), Vector3(w, hh, d), wall_col)
-		_put(_base_inst, rot, pos, Vector3(0.0, -1.92, 0.0), Vector3(w + 1.0, 4.0, d + 1.0), Color(0.60, 0.56, 0.50))
+		var foot: float = float(h.get("foot", 1.2))
+		var plinth := 0.18
 
-		# Duas águas: cumeeira no meio da casa, beiral curto e proporcional.
+		# Parede e plinto de pedra: o plinto desce até o chão mais baixo da encosta.
+		_put(_wall_inst, rot, pos, Vector3(0.0, hh * 0.5, 0.0), Vector3(w, hh, d), wall_col)
+		_put(_base_inst, rot, pos, Vector3(0.0, (plinth - foot) * 0.5, 0.0), Vector3(w + 0.55, plinth + foot, d + 0.55), Color(0.60, 0.56, 0.50))
+
+		# Duas águas: cumeeira no meio da casa e beiral curto (0.42 m).
 		var half_w := w * 0.5
 		var half := half_w + 0.42
-		var pitch := atan2(ridge, half_w)
-		var slope_len := half / cos(pitch) + 0.08
-		var drop := half * tan(pitch)
+		var pitch := atan2(ridge, half)
+		var slope_len := sqrt(half * half + ridge * ridge) + 0.10
 		for sign in [-1.0, 1.0]:
-			_put(roof_arr, rot, pos, Vector3(sign * half * 0.5, hh + ridge - drop * 0.5, 0.0), Vector3(slope_len, 0.22, d + 0.8), roof_col, -sign * pitch)
+			_put(roof_arr, rot, pos, Vector3(sign * half * 0.5, hh + ridge * 0.5, 0.0), Vector3(slope_len, 0.22, d + 0.8), roof_col, -sign * pitch)
 		# Cumeeira.
-		_put(_beam_inst, rot, pos, Vector3(0.0, hh + ridge + 0.06, 0.0), Vector3(0.26, 0.22, d + 0.88), timber)
+		_put(_beam_inst, rot, pos, Vector3(0.0, hh + ridge + 0.10, 0.0), Vector3(0.26, 0.20, d + 0.88), timber)
 
-		# Empenas triangulares de reboco (frente e fundos), encaixadas no telhado.
-		var gable := PrismMesh.new()
-		gable.size = Vector3.ONE
-		var gw := w * 0.98
-		var gh := ridge * 0.98
-		var gm := Transform3D(rot.scaled(Vector3(gw, gh, 0.14)), pos + rot * Vector3(0.0, hh + gh * 0.5, d * 0.5 - 0.05))
+		# Empenas triangulares de reboco, rentes às paredes e encaixadas no telhado.
+		var gw := w * 0.99
+		var gh := ridge
+		var gm := Transform3D(rot * Basis.from_scale(Vector3(gw, gh, 0.14)), pos + rot * Vector3(0.0, hh + gh * 0.5, d * 0.5 - 0.07))
 		_gable_inst.append({"t": gm, "c": wall_col})
-		var gm2 := Transform3D(rot.scaled(Vector3(gw, gh, 0.14)), pos + rot * Vector3(0.0, hh + gh * 0.5, -d * 0.5 + 0.05))
+		var gm2 := Transform3D(rot * Basis.from_scale(Vector3(gw, gh, 0.14)), pos + rot * Vector3(0.0, hh + gh * 0.5, -d * 0.5 + 0.07))
 		_gable_inst.append({"t": gm2, "c": wall_col})
 		# Viga vertical da empena da frente.
-		_put(_beam_inst, rot, pos, Vector3(0.0, hh + gh * 0.42, d * 0.5 + 0.04), Vector3(0.2, gh * 0.8, 0.12), timber)
+		_put(_beam_inst, rot, pos, Vector3(0.0, hh + gh * 0.40, d * 0.5 + 0.02), Vector3(0.2, gh * 0.72, 0.10), timber)
 
-		# Enxaimel: cantos, faixas, travessas e escoras.
+		# Enxaimel: cantos, faixas e travessas (sem escoras sobre as janelas).
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
-				_put(_beam_inst, rot, pos, Vector3(sx * w * 0.5, hh * 0.5, sz * d * 0.5), Vector3(0.20, hh, 0.20), timber)
-		for sy in [hh - 0.10, hh * 0.42]:
-			for sz in [-1.0, 1.0]:
-				_put(_beam_inst, rot, pos, Vector3(0.0, sy, sz * (d * 0.5 + 0.02)), Vector3(w + 0.14, 0.17, 0.11), timber)
+				_put(_beam_inst, rot, pos, Vector3(sx * (w * 0.5 - 0.02), hh * 0.5, sz * (d * 0.5 - 0.02)), Vector3(0.22, hh, 0.22), timber)
+		for sz in [-1.0, 1.0]:
+			_put(_beam_inst, rot, pos, Vector3(0.0, hh * 0.42, sz * (d * 0.5 + 0.02)), Vector3(w + 0.10, 0.17, 0.10), timber)
 		for f in range(1, floors):
 			var fy := hh * float(f) / float(floors)
 			for sz in [-1.0, 1.0]:
-				_put(_beam_inst, rot, pos, Vector3(0.0, fy, sz * (d * 0.5 + 0.03)), Vector3(w + 0.16, 0.20, 0.12), trim_col)
+				_put(_beam_inst, rot, pos, Vector3(0.0, fy, sz * (d * 0.5 + 0.03)), Vector3(w + 0.14, 0.20, 0.12), trim_col)
 			for sx in [-1.0, 1.0]:
-				_put(_beam_inst, rot, pos, Vector3(sx * (w * 0.5 + 0.03), fy, 0.0), Vector3(0.12, 0.20, d + 0.16), trim_col)
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				_put(_beam_inst, rot, pos, Vector3(sx * w * 0.25, hh * 0.72, sz * (d * 0.5 + 0.03)), Vector3(0.13, hh * 0.36, 0.09), timber, sx * 0.45)
+				_put(_beam_inst, rot, pos, Vector3(sx * (w * 0.5 + 0.03), fy, 0.0), Vector3(0.12, 0.20, d + 0.14), trim_col)
 		# Topo das paredes com a cor do acabamento do reino.
 		for sz in [-1.0, 1.0]:
-			_put(_beam_inst, rot, pos, Vector3(0.0, hh - 0.08, sz * (d * 0.5 + 0.03)), Vector3(w + 0.16, 0.18, 0.12), trim_col)
+			_put(_beam_inst, rot, pos, Vector3(0.0, hh - 0.09, sz * (d * 0.5 + 0.03)), Vector3(w + 0.14, 0.18, 0.12), trim_col)
 
-		# Porta na frente, com moldura, batente e degrau de pedra.
-		var door_h := minf(hh * 0.5, 2.7)
-		var door_z := d * 0.5 + 0.07
-		_put(_door_inst, rot, pos, Vector3(0.0, door_h * 0.5 + 0.12, door_z), Vector3(1.45, door_h, 0.16), DOOR)
+		# Porta na frente, com moldura e batente.
+		var per_h := hh / float(floors)
+		var door_h := minf(2.55, hh - plinth - 0.7)
+		var door_z := d * 0.5 + 0.06
+		_put(_door_inst, rot, pos, Vector3(0.0, plinth + door_h * 0.5, door_z), Vector3(1.45, door_h, 0.16), DOOR)
 		for sx in [-1.0, 1.0]:
-			_put(_beam_inst, rot, pos, Vector3(sx * 0.86, door_h * 0.5 + 0.12, d * 0.5 + 0.04), Vector3(0.18, door_h + 0.1, 0.14), timber)
-		_put(_beam_inst, rot, pos, Vector3(0.0, door_h + 0.22, d * 0.5 + 0.05), Vector3(1.95, 0.2, 0.16), timber)
-		_put(_base_inst, rot, pos, Vector3(0.0, 0.11, d * 0.5 + 0.42), Vector3(1.95, 0.22, 0.70), Color(0.62, 0.60, 0.56))
+			_put(_beam_inst, rot, pos, Vector3(sx * 0.80, plinth + (door_h + 0.1) * 0.5, d * 0.5 + 0.04), Vector3(0.18, door_h + 0.1, 0.14), timber)
+		_put(_beam_inst, rot, pos, Vector3(0.0, plinth + door_h + 0.14, d * 0.5 + 0.05), Vector3(1.86, 0.20, 0.16), timber)
 
-		# Alpendre sobre a porta: dois postes e um telhadinho junto à parede.
+		# Patamar de pedra na frente: base do alpendre, desce até o chão.
+		var stoop_top := 0.14
+		var stoop_depth := 1.75
+		var stoop_bot := -(foot + 0.5)
+		_put(_base_inst, rot, pos, Vector3(0.0, (stoop_top + stoop_bot) * 0.5, d * 0.5 + stoop_depth * 0.5 - 0.1), Vector3(2.7, stoop_top - stoop_bot, stoop_depth), Color(0.62, 0.60, 0.56))
+
+		# Alpendre sobre a porta: telhadinho encostado na parede, acima das janelas.
+		var win_y := 0.55 + per_h * 0.52
+		var win_top := win_y + 0.61
+		var porch_tilt := 0.20
+		var porch_d := 1.70
+		var porch_w := 2.70
+		var roof_at_wall := win_top + 0.28
+		var porch_z := d * 0.5 + porch_d * 0.5 * cos(porch_tilt) - 0.06
+		var porch_y := roof_at_wall - porch_d * 0.5 * sin(porch_tilt)
+		_put(roof_arr, rot, pos, Vector3(0.0, porch_y, porch_z), Vector3(porch_w, 0.15, porch_d), roof_col, 0.0, porch_tilt)
+		var post_z := d * 0.5 + 1.38
+		var post_top := roof_at_wall - 1.38 * tan(porch_tilt) - 0.08
+		var post_h := post_top - stoop_top
 		for sx in [-1.0, 1.0]:
-			_put(_beam_inst, rot, pos, Vector3(sx * 0.98, 1.23, d * 0.5 + 0.86), Vector3(0.16, 2.46, 0.16), timber)
-		_put(roof_arr, rot, pos, Vector3(0.0, 2.62, d * 0.5 + 0.44), Vector3(2.5, 0.14, 1.25), roof_col, 0.0, 0.22)
+			_put(_beam_inst, rot, pos, Vector3(sx * 1.15, stoop_top + post_h * 0.5, post_z), Vector3(0.16, post_h, 0.16), timber)
 
 		# Janelas: frente (uma de cada lado da porta) e lateral, por andar.
 		for f in range(floors):
-			var wy := 0.55 + (hh / float(floors)) * (float(f) + 0.52)
+			var wy := 0.55 + per_h * (float(f) + 0.52)
 			for sx in [-1.0, 1.0]:
 				var wx: float = sx * w * 0.29
 				_put(_beam_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.02), Vector3(1.06, 1.22, 0.10), timber)
@@ -323,37 +357,39 @@ func _build_meshes() -> void:
 				_put(_beam_inst, rot, pos, Vector3(wx, wy, d * 0.5 + 0.11), Vector3(0.78, 0.055, 0.05), timber)
 				if f == 0:
 					for sh in [-1.0, 1.0]:
-						_put(_beam_inst, rot, pos, Vector3(wx + sh * 0.70, wy, d * 0.5 + 0.075), Vector3(0.34, 1.16, 0.07), SHUTTER)
+						_put(_beam_inst, rot, pos, Vector3(wx + sh * 0.68, wy, d * 0.5 + 0.03), Vector3(0.32, 1.16, 0.07), SHUTTER)
 			# Janela da lateral (+X), como no Web.
 			_put(_beam_inst, rot, pos, Vector3(w * 0.5 + 0.02, wy, 0.0), Vector3(0.10, 1.22, 1.06), timber)
 			_put(_win_inst, rot, pos, Vector3(w * 0.5 + 0.06, wy, 0.0), Vector3(0.08, 0.92, 0.78), Color(1.0, 0.86, 0.58))
 
-		# Chaminé: base enterrada no telhado, sem ponta solta.
+		# Chaminé: corpo enterrado no telhado e tampa apoiada.
 		var chim_x := w * 0.28
-		var chim_z := -d * 0.18
-		var roof_mid := hh + ridge * (1.0 - absf(chim_x) / half_w) + 0.08
-		_put(_chim_inst, rot, pos, Vector3(chim_x, roof_mid + 0.55, chim_z), Vector3(0.62, 1.7, 0.62), Color(0.55, 0.53, 0.50))
-		_put(_base_inst, rot, pos, Vector3(chim_x, roof_mid + 1.44, chim_z), Vector3(0.80, 0.18, 0.80), Color(0.66, 0.64, 0.60))
+		var chim_z := -d * 0.15
+		var roof_y := hh + ridge * (1.0 - absf(chim_x) / half)
+		_put(_chim_inst, rot, pos, Vector3(chim_x, roof_y + 0.55, chim_z), Vector3(0.62, 2.2, 0.62), Color(0.55, 0.53, 0.50))
+		_put(_base_inst, rot, pos, Vector3(chim_x, roof_y + 1.72, chim_z), Vector3(0.82, 0.18, 0.82), Color(0.66, 0.64, 0.60))
 
 		# Flores na janela da frente (quando o reino tem flores).
 		if bool(h["flowers"]) and rng.randf() < 0.7:
-			var fy0 := 0.55 + (hh / float(floors)) * 0.52
 			var fx := -w * 0.29
-			_put(_beam_inst, rot, pos, Vector3(fx, fy0 - 0.60, d * 0.5 + 0.24), Vector3(1.0, 0.22, 0.30), timber)
+			var sill_y := win_y - 0.68
+			_put(_beam_inst, rot, pos, Vector3(fx, sill_y, d * 0.5 + 0.17), Vector3(1.0, 0.22, 0.30), timber)
 			for k in range(4):
 				var ox := fx - 0.36 + float(k) * 0.24
 				var col: Color = FLOWER_COLS[rng.randi_range(0, FLOWER_COLS.size() - 1)]
-				_put(_flower_inst, rot, pos, Vector3(ox, fy0 - 0.44, d * 0.5 + 0.24), Vector3(0.20, 0.20, 0.20), col)
-				_put(_flower_inst, rot, pos, Vector3(ox + 0.05, fy0 - 0.54, d * 0.5 + 0.22), Vector3(0.18, 0.15, 0.18), Color(0.28, 0.55, 0.26))
+				_put(_flower_inst, rot, pos, Vector3(ox, sill_y + 0.22, d * 0.5 + 0.17), Vector3(0.20, 0.20, 0.20), col)
+				_put(_flower_inst, rot, pos, Vector3(ox + 0.05, sill_y + 0.12, d * 0.5 + 0.17), Vector3(0.18, 0.14, 0.18), Color(0.28, 0.55, 0.26))
 
-		# Colisão da casa inteira (parede + telhado).
+		# Colisão da casa inteira (parede + telhado + fundação).
 		var body := StaticBody3D.new()
 		var shape_node := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
-		var col_h: float = hh + ridge * 0.6 + 3.0
-		box_shape.size = Vector3(w + 0.4, col_h, d + 0.4)
+		var col_top: float = hh + ridge * 0.7
+		var col_bot: float = -(foot + 0.6)
+		var col_h: float = col_top - col_bot
+		box_shape.size = Vector3(w + 0.5, col_h, d + 0.5)
 		shape_node.shape = box_shape
-		shape_node.position = pos + Vector3(0.0, col_h * 0.5 - 3.0, 0.0)
+		shape_node.position = pos + Vector3(0.0, (col_top + col_bot) * 0.5, 0.0)
 		shape_node.rotation = Vector3(0.0, float(h["ry"]), 0.0)
 		body.add_child(shape_node)
 		add_child(body)

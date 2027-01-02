@@ -198,6 +198,6 @@ func _finish() -> void:
 		add_child(mmi)
 		for i in range(arr.size()):
 			var b: Dictionary = arr[i]
-			var basis := Basis(Vector3.UP, float(b["ry"])).scaled(b["size"])
+			var basis := Basis(Vector3.UP, float(b["ry"])) * Basis.from_scale(b["size"])
 			mm.set_instance_transform(i, Transform3D(basis, b["pos"]))
 			mm.set_instance_color(i, b["color"])
