@@ -24,6 +24,11 @@ func _ready() -> void:
 		if node == null:
 			continue
 		for ch in node.get_children():
+			if holder == "Castles":
+				# A estrada termina na escada do castelo, não no centro do pátio.
+				if ch.has_meta("road_end"):
+					targets.append(ch.get_meta("road_end"))
+				continue
 			if ch is Node3D:
 				var tp0: Vector3 = (ch as Node3D).position
 				targets.append(tp0)
